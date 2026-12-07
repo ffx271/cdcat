@@ -1,5 +1,6 @@
 package io.github.ffx271.cdcat.net
 
+import io.github.ffx271.cdcat.data.Settings
 import io.github.ffx271.cdcat.data.SpotifyCandidate
 import io.github.ffx271.cdcat.logic.LibraryIndex
 import kotlinx.coroutines.delay
@@ -10,7 +11,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /** The Spotify Web API calls cdcat needs (Development Mode compatible, as of 2026). */
-class SpotifyApi(private val auth: SpotifyAuth) {
+class SpotifyApi(private val auth: SpotifyAuth, private val settings: Settings) {
 
     private val base = "https://api.spotify.com/v1"
     private val limiter = RateLimiter(150)
@@ -128,6 +129,10 @@ class SpotifyApi(private val auth: SpotifyAuth) {
                 res.code >= 500 -> {
                     if (attempt > 3) throw TransientException("Spotify server error ${res.code}")
                     delay(2000L * attempt)
+                }
+                res.code == 403 && errorMessage(res.body).contains("scope", ignoreCase = true) -> {
+                    settings.markScopeInsufficient()
+                    throw SpotifyScopeException()
                 }
                 else -> throw ApiException(res.code, "Spotify ${res.code}: ${errorMessage(res.body)}")
             }
