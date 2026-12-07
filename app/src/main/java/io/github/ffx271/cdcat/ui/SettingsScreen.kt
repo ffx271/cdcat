@@ -1,0 +1,113 @@
+package io.github.ffx271.cdcat.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import io.github.ffx271.cdcat.CdcatApp
+import io.github.ffx271.cdcat.net.SpotifyAuth
+
+@Composable
+fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val state by app.settings.state.collectAsState()
+    val loginStatus by app.spotifyAuth.loginStatus.collectAsState()
+    var clientId by remember { mutableStateOf(state.spotifyClientId.orEmpty()) }
+    var discogs by remember { mutableStateOf(state.discogsToken.orEmpty()) }
+    val open = openInBrowser()
+
+    // Fetch the account name once connected, for reassurance.
+    LaunchedEffect(state.spotifyConnected) {
+        if (state.spotifyConnected && state.spotifyUser == null) {
+            runCatching { app.spotify.displayName() }.getOrNull()?.let { app.settings.spotifyUser = it }
+        }
+    }
+
+    ScreenScaffold(title = "Settings", onBack = onBack) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Spotify", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Create an app at developer.spotify.com (Web API), add this exact Redirect URI, " +
+                    "then paste the app's Client ID below.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            SelectionContainer {
+                Text(SpotifyAuth.REDIRECT_URI, style = MaterialTheme.typography.titleSmall)
+            }
+            OutlinedButton(onClick = { open("https://developer.spotify.com/dashboard") }) { Text("Open Spotify dashboard") }
+            OutlinedTextField(
+                value = clientId,
+                onValueChange = { clientId = it.trim() },
+                label = { Text("Spotify Client ID") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    enabled = clientId.isNotBlank(),
+                    onClick = {
+                        app.settings.spotifyClientId = clientId
+                        app.spotifyAuth.startLogin(context) { app.processNow() }
+                    },
+                ) { Text(if (state.spotifyConnected) "Reconnect" else "Connect Spotify") }
+                if (state.spotifyConnected) {
+                    OutlinedButton(onClick = { app.spotifyAuth.disconnect() }) { Text("Disconnect") }
+                }
+            }
+            Text(
+                when {
+                    state.spotifyConnected -> "Connected" + (state.spotifyUser?.let { " as $it" } ?: "")
+                    else -> "Not connected"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (state.spotifyConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+            loginStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+
+            HorizontalDivider()
+
+            Text("Discogs (optional)", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Used when MusicBrainz doesn't know a barcode. Generate a personal access token under " +
+                    "Discogs → Settings → Developers.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(onClick = { open("https://www.discogs.com/settings/developers") }) { Text("Open Discogs settings") }
+            OutlinedTextField(
+                value = discogs,
+                onValueChange = { discogs = it.trim() },
+                label = { Text("Discogs token") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = { app.settings.discogsToken = discogs.ifBlank { null } }) { Text("Save token") }
+            if (state.discogsToken != null) Text("Discogs token saved.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
