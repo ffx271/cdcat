@@ -1,0 +1,87 @@
+name: build
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The ci-logs branch only holds build logs; never build it.
+    if: github.ref_name != 'ci-logs'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare signing key (optional)
+        env:
+          KS_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/cdcat.jks"
+            echo "CDCAT_KEYSTORE=$RUNNER_TEMP/cdcat.jks" >> "$GITHUB_ENV"
+            echo "Using stable signing key"
+          else
+            echo "No SIGNING_KEYSTORE_B64 secret: APK will be signed with a throwaway debug key"
+          fi
+
+      - name: Test and build
+        id: build
+        env:
+          CDCAT_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleRelease 2>&1 | tee build.log
+
+      - name: Publish APK as a GitHub release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BR="${GITHUB_REF_NAME//\//-}"
+          TAG="build-$BR"
+          cp app/build/outputs/apk/release/app-release.apk "cdcat-$BR.apk"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          PRE="--prerelease"
+          if [ "$BR" = "main" ]; then PRE="--latest"; fi
+          gh release create "$TAG" "cdcat-$BR.apk" $PRE \
+            --target "$GITHUB_SHA" \
+            --title "cdcat ($BR) build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automatic build of ${GITHUB_SHA::7} on $BR."
+
+      - name: Push build log to ci-logs branch
+        if: always()
+        run: |
+          BR="${GITHUB_REF_NAME//\//-}"
+          cp build.log /tmp/build.log 2>/dev/null || echo "no build log" > /tmp/build.log
+          echo "${{ steps.build.outcome }} ${GITHUB_SHA} run ${GITHUB_RUN_NUMBER}" > /tmp/status.txt
+          git config user.name "cdcat-ci"
+          git config user.email "cdcat-ci@users.noreply.github.com"
+          if git fetch --depth 1 origin ci-logs 2>/dev/null; then
+            git checkout -f -B ci-logs FETCH_HEAD
+          else
+            git checkout -f --orphan ci-logs
+            git rm -rf --quiet . || true
+          fi
+          mkdir -p "$BR"
+          tail -c 400000 /tmp/build.log > "$BR/build.log"
+          cp /tmp/status.txt "$BR/status.txt"
+          git add "$BR"
+          git commit -m "CI log: $BR ${GITHUB_SHA::7} (${{ steps.build.outcome }})"
+          git push origin ci-logs
