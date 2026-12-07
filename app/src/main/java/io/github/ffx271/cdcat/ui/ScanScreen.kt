@@ -17,6 +17,11 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +38,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +63,12 @@ import io.github.ffx271.cdcat.logic.Barcodes
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
+private enum class ScanMode { READY, SCANNING, CAPTURED }
+
+/**
+ * One CD at a time: tap "Scan barcode", hold the CD up until it beeps, then "Next CD".
+ * "Finish" returns to the main menu at any point.
+ */
 @Composable
 fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -70,11 +80,15 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasPermission = it }
 
-    var message by remember { mutableStateOf("Point the camera at a CD barcode.") }
+    var mode by remember { mutableStateOf(ScanMode.READY) }
+    var resultTitle by remember { mutableStateOf("") }
+    var resultDetail by remember { mutableStateOf("") }
+    var resultIsNew by remember { mutableStateOf(true) }
     var added by remember { mutableIntStateOf(0) }
-    var lastCode by remember { mutableStateOf<String?>(null) }
-    var lastCodeAt by remember { mutableLongStateOf(0L) }
+    var lastCaptured by remember { mutableStateOf<String?>(null) }
+    var showManual by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf("") }
+    var manualError by remember { mutableStateOf<String?>(null) }
 
     val tones = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }
     DisposableEffect(Unit) {
@@ -85,22 +99,17 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
         }
     }
 
-    fun handle(raw: String, fromCamera: Boolean) {
-        val code = Barcodes.canonical(raw)
-        if (code == null) {
-            if (!fromCamera) message = "That isn't a valid UPC/EAN barcode."
-            return
-        }
-        // The camera reports the same code many times a second; ignore repeats for a few seconds.
-        val now = System.currentTimeMillis()
-        if (fromCamera && code == lastCode && now - lastCodeAt < 4000) return
-        lastCode = code
-        lastCodeAt = now
+    fun capture(code: String) {
+        lastCaptured = code
+        mode = ScanMode.CAPTURED
+        resultTitle = "Barcode ${Barcodes.display(code)}"
+        resultDetail = "Saving…"
         scope.launch {
             when (val r = app.store.add(code)) {
                 is ItemStore.AddResult.Added -> {
                     added++
-                    message = "Added ${Barcodes.display(code)}"
+                    resultIsNew = true
+                    resultDetail = "Added. It will be identified in the background."
                     tones.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
                     view.performHapticFeedback(
                         if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
@@ -108,19 +117,40 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
                     app.processNow()
                 }
                 is ItemStore.AddResult.Duplicate -> {
+                    resultIsNew = false
                     val title = r.item.release?.title
-                    message = "Already scanned${if (title != null) ": $title" else ""} (${r.item.status.label})"
+                    resultDetail = "Already scanned" + (if (title != null) ": $title" else "") + " (${r.item.status.label}). Skipped."
                     tones.startTone(ToneGenerator.TONE_PROP_NACK, 200)
                 }
             }
         }
     }
 
+    fun onCameraCode(raw: String) {
+        if (mode != ScanMode.SCANNING) return
+        val code = Barcodes.canonical(raw) ?: return
+        // After "Next CD" the previous case is often still in view; wait for a different barcode.
+        if (code == lastCaptured) return
+        capture(code)
+    }
+
     ScreenScaffold(title = "Scan CDs", onBack = onBack) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (hasPermission) {
-                    CameraBarcodeView(onCode = { handle(it, fromCamera = true) })
+                    CameraBarcodeView(onCode = { onCameraCode(it) })
+                    if (mode == ScanMode.SCANNING) {
+                        Text(
+                            "Looking for a barcode…",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(16.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("cdcat needs the camera to read barcodes.")
@@ -130,24 +160,72 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
                     }
                 }
             }
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(message, style = MaterialTheme.typography.titleMedium)
-                Text("$added new this session", style = MaterialTheme.typography.bodyMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = manual,
-                        onValueChange = { manual = it.filter { c -> c.isDigit() }.take(13) },
-                        label = { Text("Type a barcode") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
+
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (mode) {
+                    ScanMode.READY -> Text(
+                        if (added == 0) "Hold a CD's barcode up to the camera, then tap Scan." else "Ready for the next CD.",
+                        style = MaterialTheme.typography.bodyLarge,
                     )
-                    TextButton(onClick = {
-                        handle(manual, fromCamera = false)
-                        manual = ""
-                    }) { Text("Add") }
+                    ScanMode.SCANNING -> Text("Hold the barcode steady in view.", style = MaterialTheme.typography.bodyLarge)
+                    ScanMode.CAPTURED -> Column {
+                        Text(
+                            resultTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (resultIsNew) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                        Text(resultDetail, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
-                Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                Text("$added new this session", style = MaterialTheme.typography.bodySmall)
+
+                val bigButton = Modifier.fillMaxWidth().height(64.dp)
+                when (mode) {
+                    ScanMode.READY -> Button(
+                        onClick = { mode = ScanMode.SCANNING },
+                        enabled = hasPermission,
+                        modifier = bigButton,
+                    ) { Text("Scan barcode", style = MaterialTheme.typography.titleMedium) }
+                    ScanMode.SCANNING -> OutlinedButton(
+                        onClick = { mode = ScanMode.READY },
+                        modifier = bigButton,
+                    ) { Text("Cancel this scan", style = MaterialTheme.typography.titleMedium) }
+                    ScanMode.CAPTURED -> Button(
+                        onClick = { mode = ScanMode.SCANNING },
+                        modifier = bigButton,
+                    ) { Text("Next CD", style = MaterialTheme.typography.titleMedium) }
+                }
+
+                if (showManual && mode != ScanMode.SCANNING) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = manual,
+                            onValueChange = { manual = it.filter { c -> c.isDigit() }.take(13); manualError = null },
+                            label = { Text("Barcode digits") },
+                            isError = manualError != null,
+                            supportingText = if (manualError != null) { { Text(manualError.orEmpty()) } } else null,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            val code = Barcodes.canonical(manual)
+                            if (code == null) {
+                                manualError = "Not a valid UPC/EAN barcode"
+                            } else {
+                                manual = ""
+                                capture(code)
+                            }
+                        }) { Text("Add") }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!showManual && mode != ScanMode.SCANNING) {
+                        TextButton(onClick = { showManual = true }) { Text("Type a barcode") }
+                    }
+                    OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Finish – back to menu") }
+                }
             }
         }
     }

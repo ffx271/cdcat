@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import androidx.browser.customtabs.CustomTabsIntent
+import io.github.ffx271.cdcat.data.SPOTIFY_SCOPES
 import io.github.ffx271.cdcat.data.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,10 @@ import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-class SpotifyNotConnectedException : Exception("Spotify is not connected. Connect it in Settings.")
+open class SpotifyNotConnectedException(message: String = "Spotify is not connected. Connect it in Settings.") : Exception(message)
+
+/** The login is missing a permission Spotify now requires; the user must reconnect. */
+class SpotifyScopeException : SpotifyNotConnectedException("Spotify needs extra permissions. Reconnect in Settings.")
 
 /**
  * Spotify login using Authorization Code + PKCE. Spotify rejects many custom-scheme redirect URIs,
@@ -38,7 +42,7 @@ class SpotifyAuth(private val settings: Settings, private val scope: CoroutineSc
     companion object {
         const val PORT = 43821
         const val REDIRECT_URI = "http://127.0.0.1:$PORT/callback"
-        const val SCOPES = "user-library-read user-library-modify"
+        val SCOPES: String = SPOTIFY_SCOPES.joinToString(" ")
         private const val TOKEN_URL = "https://accounts.spotify.com/api/token"
     }
 
@@ -65,6 +69,8 @@ class SpotifyAuth(private val settings: Settings, private val scope: CoroutineSc
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("scope", SCOPES)
             .appendQueryParameter("state", state)
+            // Always show the consent screen so newly added permissions are granted.
+            .appendQueryParameter("show_dialog", "true")
             .build()
 
         loginJob?.cancel()
@@ -135,7 +141,12 @@ class SpotifyAuth(private val settings: Settings, private val scope: CoroutineSc
     private fun storeTokens(body: String) {
         val o = parseJson(body).obj() ?: throw ApiException(0, "Bad token response")
         val access = o.str("access_token") ?: throw ApiException(0, "No access token in response")
-        settings.saveTokens(access, o.str("refresh_token"), o.str("expires_in")?.toLongOrNull() ?: 3600)
+        settings.saveTokens(
+            access = access,
+            refresh = o.str("refresh_token"),
+            expiresInSeconds = o.str("expires_in")?.toLongOrNull() ?: 3600,
+            grantedScope = o.str("scope"),
+        )
     }
 
     /** Accepts connections until the browser hits /callback; returns the authorization code. */

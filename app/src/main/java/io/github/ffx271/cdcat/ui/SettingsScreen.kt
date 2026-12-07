@@ -73,16 +73,17 @@ fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
                     enabled = clientId.isNotBlank(),
                     onClick = {
                         app.settings.spotifyClientId = clientId
-                        app.spotifyAuth.startLogin(context) { app.processNow() }
+                        app.spotifyAuth.startLogin(context) { app.onSpotifyConnected() }
                     },
-                ) { Text(if (state.spotifyConnected) "Reconnect" else "Connect Spotify") }
-                if (state.spotifyConnected) {
+                ) { Text(if (state.spotifyConnected || state.spotifyNeedsReconnect) "Reconnect" else "Connect Spotify") }
+                if (state.spotifyConnected || state.spotifyNeedsReconnect) {
                     OutlinedButton(onClick = { app.spotifyAuth.disconnect() }) { Text("Disconnect") }
                 }
             }
             Text(
                 when {
                     state.spotifyConnected -> "Connected" + (state.spotifyUser?.let { " as $it" } ?: "")
+                    state.spotifyNeedsReconnect -> "Spotify needs extra permissions. Tap Reconnect and approve again."
                     else -> "Not connected"
                 },
                 style = MaterialTheme.typography.bodyMedium,

@@ -61,7 +61,11 @@ fun HomeScreen(app: CdcatApp, navigate: (Screen) -> Unit) {
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            if (waitingForSpotify > 0) "$waitingForSpotify CDs are waiting for Spotify." else "Spotify isn't connected yet.",
+                            when {
+                                settings.spotifyNeedsReconnect -> "Spotify needs to be reconnected (new permissions)."
+                                waitingForSpotify > 0 -> "$waitingForSpotify CDs are waiting for Spotify."
+                                else -> "Spotify isn't connected yet."
+                            },
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text("You can scan and confirm CDs now; they'll be added once Spotify is connected.")
