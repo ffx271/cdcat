@@ -1,0 +1,37 @@
+download exit: 0
+unzip exit: 0
+--- contents
+full/Full_Logo_Black_CMYK.eps
+full/Full_Logo_Black_CMYK.pdf
+full/Full_Logo_Black_CMYK.svg
+full/Full_Logo_Black_PMS_C.eps
+full/Full_Logo_Black_PMS_C.pdf
+full/Full_Logo_Black_PMS_C.svg
+full/Full_Logo_Black_PMS_U.svg
+full/Full_Logo_Black_RGB.eps
+full/Full_Logo_Black_RGB.pdf
+full/Full_Logo_Black_RGB.svg
+full/Full_Logo_Green_CMYK.svg
+full/Full_Logo_Green_PMS_C.svg
+full/Full_Logo_Green_PMS_U.svg
+full/Full_Logo_Green_RGB.pdf
+full/Full_Logo_Green_RGB.svg
+full/Full_Logo_White_CMYK.eps
+full/Full_Logo_White_CMYK.pdf
+full/Full_Logo_White_CMYK.svg
+full/Full_Logo_White_RGB.eps
+full/Full_Logo_White_RGB.pdf
+full/Full_Logo_White_RGB.svg
+full/Spotify_Full_Logo_RGB_Black.ai
+full/Spotify_Full_Logo_RGB_Black.png
+full/Spotify_Full_Logo_RGB_Green.ai
+full/Spotify_Full_Logo_RGB_Green.png
+full/Spotify_Full_Logo_RGB_White.ai
+full/Spotify_Full_Logo_RGB_White.png
+--- picked black: full/Spotify_Full_Logo_RGB_Black.png
+--- picked white: full/Spotify_Full_Logo_RGB_White.png
+total 112
+drwxr-xr-x 2 runner runner  4096 Dec  8 18:14 .
+drwxr-xr-x 6 runner runner  4096 Dec  8 18:14 ..
+-rw-r--r-- 1 runner runner 50718 Dec  8 18:14 spotify_logo_black.png
+-rw-r--r-- 1 runner runner 50953 Dec  8 18:14 spotify_logo_white.png
