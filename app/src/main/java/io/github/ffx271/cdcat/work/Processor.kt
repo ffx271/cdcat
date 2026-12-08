@@ -67,65 +67,6 @@ class Processor(
                     if (!settings.spotifyConnected) {
                         // Wait quietly; the app shows a "connect Spotify" prompt.
                         if (!progressed) break
-                        continue
-                    }
-                    if (settings.spotifyPaused) {
-                        // Spotify asked us to stop (quota) or wait (rate limit); see Home screen.
-                        if (!progressed) break
-                        continue
-                    }
-                    try {
-                        ensureLibrary()
-                    } catch (e: TransientException) {
-                        retryLater = true
-                        break
-                    } catch (e: SpotifyNotConnectedException) {
-                        break
-                    } catch (e: SpotifyQuotaException) {
-                        pauseFor(e)
-                        break
-                    } catch (e: SpotifyRateLimitException) {
-                        pauseFor(e)
-                        break
-                    }
-                    for ((i, item) in spotifyWork.withIndex()) {
-                        _activity.value = "Matching on Spotify ${i + 1} of ${spotifyWork.size}"
-                        val outcome = guard(item) {
-                            if (item.status == Status.CONFIRMED) match(item) else saveChosen(item)
-                        }
-                        when (outcome) {
-                            Outcome.DONE -> progressed = true
-                            Outcome.RETRY -> retryLater = true
-                            Outcome.BLOCKED -> {}
-                            Outcome.PAUSED -> break
-                        }
-                    }
-                    if (settings.spotifyPaused) break
-                }
-                if (!progressed) break
-                        continue
-                    }
-                    try {
-                        ensureLibrary()
-                    } catch (e: TransientException) {
-                        retryLater = true
-                        break
-                    } catch (e: SpotifyNotConnectedException) {
-                        break
-                    }
-                    spotifyWork.forEachIndexed { i, item ->
-                        _activity.value = "Matching on Spotify ${i + 1} of ${spotifyWork.size}"
-                        val outcome = guard(item) {
-                            if (item.status == Status.CONFIRMED) match(item) else saveChosen(item)
-                        }
-                        when (outcome) {
-                            Outcome.DONE -> progressed = true
-                            Outcome.RETRY -> retryLater = true
-                            Outcome.BLOCKED -> {}
-                        }
-                    }
-                }
-                if (!progressed) break
             }
         } finally {
             _activity.value = null
