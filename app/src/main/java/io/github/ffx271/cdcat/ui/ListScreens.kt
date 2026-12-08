@@ -112,7 +112,7 @@ fun AllItemsScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
                 Column {
                     ItemRow(item)
                     Row {
-                        item.chosen?.let { c -> TextButton(onClick = { open(c.webUrl) }) { Text("Open in Spotify") } }
+                        item.chosen?.let { c -> SpotifyLinkButton(c) }
                         TextButton(onClick = { toDelete = item }) { Text("Delete") }
                     }
                     HorizontalDivider()

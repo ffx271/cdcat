@@ -62,7 +62,7 @@ fun HomeScreen(app: CdcatApp, navigate: (Screen) -> Unit) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             when {
-                                settings.spotifyNeedsReconnect -> "Spotify needs to be reconnected (new permissions)."
+                                settings.spotifyNeedsReconnect -> "Spotify needs you to sign in again."
                                 waitingForSpotify > 0 -> "$waitingForSpotify CDs are waiting for Spotify."
                                 else -> "Spotify isn't connected yet."
                             },
@@ -70,6 +70,24 @@ fun HomeScreen(app: CdcatApp, navigate: (Screen) -> Unit) {
                         )
                         Text("You can scan and confirm CDs now; they'll be added once Spotify is connected.")
                         OutlinedButton(onClick = { navigate(Screen.SETTINGS) }) { Text("Open Settings") }
+                    }
+                }
+            }
+
+            if (settings.spotifyPausedUntil > System.currentTimeMillis()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Spotify processing is paused", style = MaterialTheme.typography.titleSmall)
+                        Text(settings.spotifyPauseReason ?: "Spotify asked cdcat to wait.")
+                        if (settings.spotifyPausedUntil != Long.MAX_VALUE) {
+                            val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                                .format(java.util.Date(settings.spotifyPausedUntil))
+                            Text("Resumes automatically after $time.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedButton(onClick = { app.resumeSpotify() }) { Text("Try again now") }
                     }
                 }
             }

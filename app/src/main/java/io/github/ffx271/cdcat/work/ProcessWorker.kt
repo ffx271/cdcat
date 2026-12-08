@@ -23,6 +23,7 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     companion object {
         private const val NAME = "process"
+        private const val DELAYED_NAME = "process-delayed"
 
         fun enqueue(context: Context) {
             val request = OneTimeWorkRequestBuilder<ProcessWorker>()
@@ -31,6 +32,16 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        }
+
+        /** Runs the processor once after [delayMs] (e.g. when Spotify's Retry-After expires). */
+        fun enqueueDelayed(context: Context, delayMs: Long) {
+            val request = OneTimeWorkRequestBuilder<ProcessWorker>()
+                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(DELAYED_NAME, ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

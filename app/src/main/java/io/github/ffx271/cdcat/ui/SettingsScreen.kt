@@ -15,7 +15,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,13 +35,6 @@ fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
     var clientId by remember { mutableStateOf(state.spotifyClientId.orEmpty()) }
     var discogs by remember { mutableStateOf(state.discogsToken.orEmpty()) }
     val open = openInBrowser()
-
-    // Fetch the account name once connected, for reassurance.
-    LaunchedEffect(state.spotifyConnected) {
-        if (state.spotifyConnected && state.spotifyUser == null) {
-            runCatching { app.spotify.displayName() }.getOrNull()?.let { app.settings.spotifyUser = it }
-        }
-    }
 
     ScreenScaffold(title = "Settings", onBack = onBack) { padding ->
         Column(
@@ -83,8 +75,8 @@ fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
             }
             Text(
                 when {
-                    state.spotifyConnected -> "Connected" + (state.spotifyUser?.let { " as $it" } ?: "")
-                    state.spotifyNeedsReconnect -> "Spotify needs extra permissions. Tap Reconnect and approve again."
+                    state.spotifyConnected -> "Connected"
+                    state.spotifyNeedsReconnect -> "Spotify needs you to sign in again. Tap Reconnect."
                     else -> "Not connected"
                 },
                 style = MaterialTheme.typography.bodyMedium,

@@ -67,15 +67,18 @@ fun ScreenScaffold(
     )
 }
 
-/** Cover art that falls back to a second URL (e.g. the release-group cover) and then a placeholder. */
+/**
+ * Cover art that falls back to a second URL (e.g. the release-group cover) and then a placeholder.
+ * Spotify artwork ([spotifyArtwork]) is shown uncropped with 4dp corners, per Spotify's design guidelines.
+ */
 @Composable
-fun CoverImage(url: String?, fallbackUrl: String?, size: Dp, modifier: Modifier = Modifier) {
+fun CoverImage(url: String?, fallbackUrl: String?, size: Dp, modifier: Modifier = Modifier, spotifyArtwork: Boolean = false) {
     var current by remember(url, fallbackUrl) { mutableStateOf(url ?: fallbackUrl) }
     var failed by remember(url, fallbackUrl) { mutableStateOf(current == null) }
     Box(
         modifier
             .size(size)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
@@ -85,7 +88,7 @@ fun CoverImage(url: String?, fallbackUrl: String?, size: Dp, modifier: Modifier 
             AsyncImage(
                 model = current,
                 contentDescription = "Cover",
-                contentScale = ContentScale.Crop,
+                contentScale = if (spotifyArtwork) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 onError = {
                     if (current != fallbackUrl && fallbackUrl != null) current = fallbackUrl else failed = true
@@ -120,7 +123,7 @@ fun ItemRow(item: Item, modifier: Modifier = Modifier, trailing: @Composable () 
     val r = item.release
     Row(modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         CoverImage(
-            url = item.chosen?.imageUrl ?: r?.coverUrl,
+            url = r?.coverUrl,
             fallbackUrl = r?.altCoverUrl,
             size = 56.dp,
         )

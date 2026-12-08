@@ -28,12 +28,34 @@ jobs:
             "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
           git log -1 --oneline
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+
+      # Spotify's design guidelines require attributing Spotify content with the official logo.
+      # Fetch it from Spotify's guidelines page at build time rather than committing it. Non-fatal.
+      - name: Fetch official Spotify logo
+        run: |
+          set +e
+          {
+            mkdir -p /tmp/spotify-logo app/src/main/res/drawable-nodpi
+            curl -fsSL -o /tmp/spotify-logo/full.zip \
+              https://developer.spotify.com/images/guidelines/design/2024-spotify-full-logo.zip
+            echo "download exit: $?"
+            cd /tmp/spotify-logo && unzip -o -q full.zip -d full; echo "unzip exit: $?"
+            echo "--- contents"; find full -type f | sort
+            pick() { find full -type f -iname '*.png' | grep -i -- "$1" | grep -iv -- "$2" | awk '{ print length, $0 }' | sort -n | head -1 | cut -d' ' -f2-; }
+            BLACK=$(pick black green); WHITE=$(pick white green)
+            echo "--- picked black: $BLACK"; echo "--- picked white: $WHITE"
+            cd "$GITHUB_WORKSPACE"
+            [ -n "$BLACK" ] && cp "/tmp/spotify-logo/$BLACK" app/src/main/res/drawable-nodpi/spotify_logo_black.png
+            [ -n "$WHITE" ] && cp "/tmp/spotify-logo/$WHITE" app/src/main/res/drawable-nodpi/spotify_logo_white.png
+            ls -la app/src/main/res/drawable-nodpi/
+          } 2>&1 | tee assets.log
+          exit 0
 
       - name: Prepare signing key (optional)
         env:
@@ -77,6 +99,7 @@ jobs:
         run: |
           BR="${GITHUB_REF_NAME//\//-}"
           cp build.log /tmp/build.log 2>/dev/null || echo "no build log" > /tmp/build.log
+          cp assets.log /tmp/assets.log 2>/dev/null || echo "no assets log" > /tmp/assets.log
           echo "${{ steps.build.outcome }} ${GITHUB_SHA} run ${GITHUB_RUN_NUMBER}" > /tmp/status.txt
           git config user.name "cdcat-ci"
           git config user.email "cdcat-ci@users.noreply.github.com"
@@ -89,6 +112,7 @@ jobs:
           mkdir -p "$BR"
           tail -c 400000 /tmp/build.log > "$BR/build.log"
           cp /tmp/status.txt "$BR/status.txt"
+          cp /tmp/assets.log "$BR/assets.log"
           git add "$BR"
           git commit -m "CI log: $BR ${GITHUB_SHA::7} (${{ steps.build.outcome }})"
           git push origin ci-logs

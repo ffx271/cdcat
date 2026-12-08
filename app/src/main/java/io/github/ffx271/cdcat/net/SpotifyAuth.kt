@@ -127,8 +127,9 @@ class SpotifyAuth(private val settings: Settings, private val scope: CoroutineSc
         val res = execute(Request.Builder().url(TOKEN_URL).post(body).build())
         if (res.code == 400 || res.code == 401) {
             // Refresh token revoked or expired: the user must log in again.
+            settings.lastSpotifyError = "POST /api/token (refresh) \u2192 ${res.code}: sign-in expired or revoked"
             settings.clearTokens()
-            throw SpotifyNotConnectedException()
+            throw SpotifyNotConnectedException("Spotify sign-in expired. Connect again in Settings.")
         }
         if (res.code != 200) throw TransientException("Spotify token refresh failed (${res.code})")
         storeTokens(res.body)
