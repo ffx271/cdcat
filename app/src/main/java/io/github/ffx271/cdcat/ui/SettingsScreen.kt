@@ -91,6 +91,23 @@ fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
             )
             loginStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
+            Text("Spotify diagnostics", style = MaterialTheme.typography.titleSmall)
+            SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Permissions granted: " + (state.spotifyGrantedScopes?.ifBlank { null } ?: "(not reported)"),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Last Spotify error: " + (state.lastSpotifyError ?: "none"),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            if (state.lastSpotifyError != null) {
+                OutlinedButton(onClick = { app.settings.lastSpotifyError = null }) { Text("Clear last error") }
+            }
+
             HorizontalDivider()
 
             Text("Discogs (optional)", style = MaterialTheme.typography.titleLarge)

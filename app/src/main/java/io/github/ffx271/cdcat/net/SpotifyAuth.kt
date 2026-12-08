@@ -82,9 +82,19 @@ class SpotifyAuth(private val settings: Settings, private val scope: CoroutineSc
                     withContext(Dispatchers.Main) {
                         CustomTabsIntent.Builder().build().launchUrl(context, authUri)
                     }
-                    val code = awaitCode(server, state)
-                    _loginStatus.value = "Finishing login…"
-                    exchangeCode(clientId, code, verifier)
+                    val callback = awaitCallback(server, state)
+                    try {
+                        _loginStatus.value = "Finishing login\u2026"
+                        exchangeCode(clientId, callback.code, verifier)
+                        val missing = SPOTIFY_SCOPES.filterNot { s -> settings.state.value.spotifyGrantedScopes?.split(' ')?.contains(s) ?: true }
+                        val note = if (missing.isEmpty()) "" else " (Spotify didn't grant: ${missing.joinToString(", ")})"
+                        respond(callback.socket, 200, page("Spotify is connected$note. You can close this tab."))
+                    } catch (e: Exception) {
+                        respond(callback.socket, 200, page("Login didn't finish: ${e.message}"))
+                        throw e
+                    } finally {
+                        callback.socket.close()
+                    }
                 }
                 _loginStatus.value = "Connected to Spotify."
                 withContext(Dispatchers.Main) { onConnected() }
@@ -149,10 +159,16 @@ class SpotifyAuth(private val settings: Settings, private val scope: CoroutineSc
         )
     }
 
-    /** Accepts connections until the browser hits /callback; returns the authorization code. */
-    private fun awaitCode(server: ServerSocket, expectedState: String): String {
+    private class Callback(val code: String, val socket: Socket)
+
+    /**
+     * Accepts connections until the browser hits /callback. Returns the authorization code together with
+     * the still-open connection, so the page shown to the user can report whether login really finished.
+     */
+    private fun awaitCallback(server: ServerSocket, expectedState: String): Callback {
         while (true) {
             val socket = server.accept()
+            var keepOpen = false
             try {
                 val requestLine = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8)).readLine()
                     ?: continue
@@ -175,12 +191,12 @@ class SpotifyAuth(private val settings: Settings, private val scope: CoroutineSc
                         throw ApiException(0, "State mismatch")
                     }
                     else -> {
-                        respond(socket, 200, page("Spotify is connected. You can close this tab."))
-                        return code
+                        keepOpen = true
+                        return Callback(code, socket)
                     }
                 }
             } finally {
-                socket.close()
+                if (!keepOpen) socket.close()
             }
         }
     }

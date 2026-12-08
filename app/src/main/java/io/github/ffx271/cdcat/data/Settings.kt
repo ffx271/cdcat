@@ -19,6 +19,9 @@ val SPOTIFY_SCOPES: List<String> = listOf(
     "playlist-modify-public",
 )
 
+/** The permissions cdcat cannot work without; the others are requested but optional. */
+val SPOTIFY_CORE_SCOPES: List<String> = listOf("user-library-read", "user-library-modify")
+
 data class SettingsSnapshot(
     val spotifyClientId: String?,
     val discogsToken: String?,
@@ -27,6 +30,10 @@ data class SettingsSnapshot(
     /** Logged in, but the login is missing permissions; the user must reconnect. */
     val spotifyNeedsReconnect: Boolean,
     val spotifyUser: String?,
+    /** Permissions Spotify actually granted at the last login (for diagnostics). */
+    val spotifyGrantedScopes: String?,
+    /** Last error Spotify returned, with the request that caused it (for diagnostics). */
+    val lastSpotifyError: String?,
 )
 
 /** App settings and Spotify tokens, kept in private SharedPreferences on the phone. */
@@ -60,11 +67,22 @@ class Settings(context: Context) {
         putString(KEY_ACCESS, access)
         if (refresh != null) putString(KEY_REFRESH, refresh)
         if (grantedScope != null) putString(KEY_SCOPE, grantedScope)
+        if (refresh != null) remove(KEY_RECONNECT) // a fresh login
         putLong(KEY_EXPIRES, System.currentTimeMillis() + expiresInSeconds * 1000)
     }
 
-    /** Called when Spotify says the token lacks a permission: forces a reconnect. */
-    fun markScopeInsufficient() = edit { remove(KEY_SCOPE) }
+    /** Called when Spotify says the token lacks a core permission: asks the user to reconnect. */
+    fun markNeedsReconnect() = edit { putBoolean(KEY_RECONNECT, true) }
+
+    /** True if the last login's granted permissions include every core one (unknown counts as yes). */
+    fun hasCoreScopes(): Boolean {
+        val granted = prefs.getString(KEY_SCOPE, null)?.split(' ')?.toSet() ?: return true
+        return granted.containsAll(SPOTIFY_CORE_SCOPES)
+    }
+
+    var lastSpotifyError: String?
+        get() = prefs.getString(KEY_LAST_ERROR, null)
+        set(v) = edit { putString(KEY_LAST_ERROR, v) }
 
     fun clearTokens() = edit {
         remove(KEY_ACCESS)
@@ -72,12 +90,12 @@ class Settings(context: Context) {
         remove(KEY_EXPIRES)
         remove(KEY_USER)
         remove(KEY_SCOPE)
+        remove(KEY_RECONNECT)
     }
 
     private fun needsReconnect(): Boolean {
         if (prefs.getString(KEY_REFRESH, null) == null) return false
-        val granted = prefs.getString(KEY_SCOPE, null)?.split(' ')?.toSet() ?: return true
-        return !granted.containsAll(SPOTIFY_SCOPES)
+        return prefs.getBoolean(KEY_RECONNECT, false) || !hasCoreScopes()
     }
 
     private fun edit(block: SharedPreferences.Editor.() -> Unit) {
@@ -94,6 +112,8 @@ class Settings(context: Context) {
             spotifyConnected = loggedIn && !reconnect,
             spotifyNeedsReconnect = reconnect,
             spotifyUser = prefs.getString(KEY_USER, null),
+            spotifyGrantedScopes = prefs.getString(KEY_SCOPE, null),
+            lastSpotifyError = prefs.getString(KEY_LAST_ERROR, null),
         )
     }
 
@@ -105,5 +125,7 @@ class Settings(context: Context) {
         const val KEY_EXPIRES = "spotify_expires"
         const val KEY_USER = "spotify_user"
         const val KEY_SCOPE = "spotify_scope"
+        const val KEY_RECONNECT = "spotify_needs_reconnect"
+        const val KEY_LAST_ERROR = "spotify_last_error"
     }
 }

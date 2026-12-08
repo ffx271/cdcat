@@ -130,11 +130,17 @@ class SpotifyApi(private val auth: SpotifyAuth, private val settings: Settings) 
                     if (attempt > 3) throw TransientException("Spotify server error ${res.code}")
                     delay(2000L * attempt)
                 }
-                res.code == 403 && errorMessage(res.body).contains("scope", ignoreCase = true) -> {
-                    settings.markScopeInsufficient()
-                    throw SpotifyScopeException()
+                else -> {
+                    val msg = errorMessage(res.body)
+                    settings.lastSpotifyError = "$method ${url.encodedPath} \u2192 ${res.code}: $msg"
+                    // Only ask for a reconnect if the login really lacks a core permission;
+                    // otherwise reconnecting can't help, so report the error on the CD instead.
+                    if (res.code == 403 && msg.contains("scope", ignoreCase = true) && !settings.hasCoreScopes()) {
+                        settings.markNeedsReconnect()
+                        throw SpotifyScopeException()
+                    }
+                    throw ApiException(res.code, "Spotify ${res.code} on ${url.encodedPath}: $msg")
                 }
-                else -> throw ApiException(res.code, "Spotify ${res.code}: ${errorMessage(res.body)}")
             }
         }
     }
