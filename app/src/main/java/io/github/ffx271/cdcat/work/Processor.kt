@@ -54,7 +54,7 @@ class Processor(
                 if (scanned.isEmpty() && confirmed.isEmpty() && picked.isEmpty()) break
 
                 var progressed = false
-                scanned.forEachIndexed { i, item ->
+                for ((i, item) in scanned.withIndex()) {
                     _activity.value = "Identifying CD ${i + 1} of ${scanned.size}"
                     when (guard(item) { lookup(item) }) {
                         Outcome.DONE -> progressed = true
@@ -62,16 +62,52 @@ class Processor(
                         Outcome.BLOCKED, Outcome.PAUSED -> {}
                     }
                 }
+
                 val spotifyWork = confirmed + picked
-                if (spotifyWork.isNotEmpty()) {
-                    if (!settings.spotifyConnected) {
-                        // Wait quietly; the app shows a "connect Spotify" prompt.
-                        if (!progressed) break
+                // Spotify work waits while Spotify is disconnected (Home shows a prompt) or paused
+                // because Spotify asked us to stop (quota) or wait (rate limit).
+                val spotifyReady = spotifyWork.isNotEmpty() && settings.spotifyConnected && !settings.spotifyPaused
+                if (spotifyReady && loadLibrary()) {
+                    for ((i, item) in spotifyWork.withIndex()) {
+                        _activity.value = "Matching on Spotify ${i + 1} of ${spotifyWork.size}"
+                        val outcome = guard(item) {
+                            if (item.status == Status.CONFIRMED) match(item) else saveChosen(item)
+                        }
+                        when (outcome) {
+                            Outcome.DONE -> progressed = true
+                            Outcome.RETRY -> retryLater = true
+                            Outcome.BLOCKED -> {}
+                            Outcome.PAUSED -> break
+                        }
+                    }
+                } else if (spotifyReady) {
+                    // Couldn't read the library: a temporary problem unless Spotify paused us.
+                    if (!settings.spotifyPaused && settings.spotifyConnected) retryLater = true
+                }
+                if (!progressed) break
             }
         } finally {
             _activity.value = null
         }
         return retryLater
+    }
+
+    /** Loads the saved-albums index; false if Spotify work should stop for this pass. */
+    private suspend fun loadLibrary(): Boolean = try {
+        ensureLibrary()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: TransientException) {
+        false
+    } catch (e: SpotifyNotConnectedException) {
+        false
+    } catch (e: SpotifyQuotaException) {
+        pauseFor(e)
+        false
+    } catch (e: SpotifyRateLimitException) {
+        pauseFor(e)
+        false
     }
 
     private enum class Outcome { DONE, RETRY, BLOCKED, PAUSED }
