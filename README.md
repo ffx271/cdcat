@@ -53,20 +53,46 @@ Without a stable key, each CI build is signed with a throwaway key, and you'd ha
 
 ### Spotify (required)
 
-Spotify's Development Mode is free for personal apps, but the app owner needs Spotify Premium.
+cdcat is a **Personal** Spotify app (non-commercial, for you alone). Spotify's rules for Personal apps:
 
-1. Go to <https://developer.spotify.com/dashboard> and click **Create app**.
+- The **app owner must have Spotify Premium**, or every request fails with 403.
+- Only the app owner and up to 5 users added on the app's **User Management** page can use it. Anyone else gets
+  a 403, even after signing in successfully.
+- Requests count against a quota shared across your developer account.
+
+Setup:
+
+1. Open <https://developer.spotify.com/dashboard> and click **Create app** (or select your existing app).
 2. Give it any name and description. Under **Redirect URIs**, add exactly:
    ```
    http://127.0.0.1:43821/callback
    ```
+   (Spotify only allows `http://` for loopback addresses like this one; never use `localhost`.)
    Under **Which API/SDKs are you planning to use?**, tick **Web API**. Save.
-3. Copy the app's **Client ID**.
-4. In cdcat, open **Settings**, paste the Client ID, and tap **Connect Spotify**. Log in and approve.
-   Then return to cdcat (the page has a link back).
+3. Copy the app's **Client ID**. There's no Client Secret to handle: cdcat uses Authorization Code with PKCE.
+4. In cdcat, open **Settings**, paste the Client ID, and tap **Connect Spotify**. Approve, then return to cdcat.
 
-The login uses PKCE, so the app has no client secret. During login, the app briefly listens on
-`127.0.0.1:43821` on your phone to receive Spotify's reply.
+**Permissions requested:** only `user-library-read` and `user-library-modify`, enough to check and save albums.
+
+**Spotify endpoints used** (all in Spotify's published OpenAPI spec): `GET /search`, `GET /albums/{id}`,
+`GET /me/albums`, `GET /me/library/contains`, `PUT /me/library`.
+
+**Errors and limits:**
+- A 403 is explained in the app (not on the allowlist, owner not Premium, or a missing permission).
+- A 429 with `QUOTA_EXCEEDED` pauses all Spotify calls until you tap **Try again now** on Home. There's no automatic retry.
+- Other 429s honour `Retry-After`. Short waits happen inline; long ones pause processing and resume automatically.
+- Each CD stops searching as soon as there's a near-certain match, which keeps requests down.
+- The last Spotify error, and the permissions actually granted, are shown under **Settings → Spotify diagnostics**.
+
+**Tokens** are encrypted with a key in the Android Keystore and are excluded from Android cloud backups. If a token
+refresh fails, the app asks you to connect again.
+
+**Spotify content and branding.** cdcat keeps only what it needs to show your choices and link back:
+album id, name, artists and cover URL. Candidate lists are discarded once an album is saved. Spotify artwork is
+shown uncropped, next to the official Spotify logo, with an **OPEN SPOTIFY** (or **GET SPOTIFY FREE**) link, as the
+[Design Guidelines](https://developer.spotify.com/documentation/design) require. The logo isn't stored in this repository:
+the CI build downloads Spotify's official logo package. Spotify content is never used to train or feed AI/ML models
+([Developer Terms](https://developer.spotify.com/terms)).
 
 ### Discogs (optional, recommended)
 

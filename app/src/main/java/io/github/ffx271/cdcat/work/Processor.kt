@@ -14,6 +14,8 @@ import io.github.ffx271.cdcat.net.Discogs
 import io.github.ffx271.cdcat.net.MusicBrainz
 import io.github.ffx271.cdcat.net.SpotifyApi
 import io.github.ffx271.cdcat.net.SpotifyNotConnectedException
+import io.github.ffx271.cdcat.net.SpotifyQuotaException
+import io.github.ffx271.cdcat.net.SpotifyRateLimitException
 import io.github.ffx271.cdcat.net.TransientException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,8 @@ class Processor(
     private val musicBrainz: MusicBrainz,
     private val discogs: Discogs,
     private val spotify: SpotifyApi,
+    /** Schedules another background run after a delay (used when Spotify asks us to wait). */
+    private val scheduleResume: (delayMs: Long) -> Unit,
 ) {
     private val _activity = MutableStateFlow<String?>(null)
     /** Short description of what the background processor is doing right now. */
@@ -50,30 +54,21 @@ class Processor(
                 if (scanned.isEmpty() && confirmed.isEmpty() && picked.isEmpty()) break
 
                 var progressed = false
-                scanned.forEachIndexed { i, item ->
+                for ((i, item) in scanned.withIndex()) {
                     _activity.value = "Identifying CD ${i + 1} of ${scanned.size}"
                     when (guard(item) { lookup(item) }) {
                         Outcome.DONE -> progressed = true
                         Outcome.RETRY -> retryLater = true
-                        Outcome.BLOCKED -> {}
+                        Outcome.BLOCKED, Outcome.PAUSED -> {}
                     }
                 }
+
                 val spotifyWork = confirmed + picked
-                if (spotifyWork.isNotEmpty()) {
-                    if (!settings.spotifyConnected) {
-                        // Wait quietly; the app shows a "connect Spotify" prompt.
-                        if (!progressed) break
-                        continue
-                    }
-                    try {
-                        ensureLibrary()
-                    } catch (e: TransientException) {
-                        retryLater = true
-                        break
-                    } catch (e: SpotifyNotConnectedException) {
-                        break
-                    }
-                    spotifyWork.forEachIndexed { i, item ->
+                // Spotify work waits while Spotify is disconnected (Home shows a prompt) or paused
+                // because Spotify asked us to stop (quota) or wait (rate limit).
+                val spotifyReady = spotifyWork.isNotEmpty() && settings.spotifyConnected && !settings.spotifyPaused
+                if (spotifyReady && loadLibrary()) {
+                    for ((i, item) in spotifyWork.withIndex()) {
                         _activity.value = "Matching on Spotify ${i + 1} of ${spotifyWork.size}"
                         val outcome = guard(item) {
                             if (item.status == Status.CONFIRMED) match(item) else saveChosen(item)
@@ -82,8 +77,12 @@ class Processor(
                             Outcome.DONE -> progressed = true
                             Outcome.RETRY -> retryLater = true
                             Outcome.BLOCKED -> {}
+                            Outcome.PAUSED -> break
                         }
                     }
+                } else if (spotifyReady) {
+                    // Couldn't read the library: a temporary problem unless Spotify paused us.
+                    if (!settings.spotifyPaused && settings.spotifyConnected) retryLater = true
                 }
                 if (!progressed) break
             }
@@ -93,7 +92,37 @@ class Processor(
         return retryLater
     }
 
-    private enum class Outcome { DONE, RETRY, BLOCKED }
+    /** Loads the saved-albums index; false if Spotify work should stop for this pass. */
+    private suspend fun loadLibrary(): Boolean = try {
+        ensureLibrary()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: TransientException) {
+        false
+    } catch (e: SpotifyNotConnectedException) {
+        false
+    } catch (e: SpotifyQuotaException) {
+        pauseFor(e)
+        false
+    } catch (e: SpotifyRateLimitException) {
+        pauseFor(e)
+        false
+    }
+
+    private enum class Outcome { DONE, RETRY, BLOCKED, PAUSED }
+
+    /** Quota used up: stop calling Spotify until the user resumes. No automatic retry. */
+    private fun pauseFor(e: SpotifyQuotaException) {
+        settings.pauseSpotify(Long.MAX_VALUE, e.message ?: "Spotify quota used up")
+    }
+
+    /** Rate limited with a long Retry-After: pause and schedule a run for when it expires. */
+    private fun pauseFor(e: SpotifyRateLimitException) {
+        val ms = e.retryAfterSeconds * 1000
+        settings.pauseSpotify(System.currentTimeMillis() + ms, e.message ?: "Spotify rate limit")
+        scheduleResume(ms + 5_000)
+    }
 
     /** Runs one step for one item, turning errors into item state rather than failing the whole run. */
     private suspend fun guard(item: Item, step: suspend () -> Unit): Outcome = try {
@@ -106,6 +135,12 @@ class Processor(
         Outcome.RETRY
     } catch (e: SpotifyNotConnectedException) {
         Outcome.BLOCKED
+    } catch (e: SpotifyQuotaException) {
+        pauseFor(e)
+        Outcome.PAUSED
+    } catch (e: SpotifyRateLimitException) {
+        pauseFor(e)
+        Outcome.PAUSED
     } catch (e: Exception) {
         Log.e(TAG, "Failure for ${item.barcode}", e)
         store.update(item.barcode) { it.copy(error = e.message ?: e.javaClass.simpleName) }
@@ -158,7 +193,8 @@ class Processor(
 
         // 1. Barcode search, confirmed against the album's own UPC.
         for (variant in Barcodes.variants(item.barcode)) {
-            for (hit in spotify.searchAlbums("upc:$variant")) {
+            if (found.isNotEmpty()) break // the first form already found the album(s)
+            for (hit in spotify.searchAlbums("upc:$variant").take(3)) {
                 val verified = Barcodes.same(spotify.albumUpc(hit.id), item.barcode)
                 found[hit.id] = Matcher.score(cd, hit.copy(upcVerified = verified))
                 if (verified) {
@@ -169,7 +205,9 @@ class Processor(
         }
 
         // 2. Text searches.
+        // Stop as soon as there's a near-certain match, to keep within Spotify's request quota.
         for (q in Matcher.queries(cd)) {
+            if (Matcher.decide(cd, found.values.toList()) is Matcher.Decision.Auto) break
             for (hit in spotify.searchAlbums(q)) {
                 if (!found.containsKey(hit.id)) found[hit.id] = Matcher.score(cd, hit)
             }
@@ -199,7 +237,7 @@ class Processor(
         if (already) {
             store.update(barcode) {
                 it.copy(
-                    status = Status.ALREADY_SAVED, chosen = album, error = null,
+                    status = Status.ALREADY_SAVED, chosen = album, candidates = emptyList(), error = null,
                     note = "Library already has “${other?.name ?: album.name}”",
                 )
             }
@@ -207,7 +245,9 @@ class Processor(
         }
         spotify.saveToLibrary(listOf(album.uri))
         lib?.add(LibraryIndex.Entry(album.id, album.name, album.artists))
-        store.update(barcode) { it.copy(status = Status.SAVED, chosen = album, note = null, error = null) }
+        store.update(barcode) {
+            it.copy(status = Status.SAVED, chosen = album, candidates = emptyList(), note = null, error = null)
+        }
     }
 
     private companion object {

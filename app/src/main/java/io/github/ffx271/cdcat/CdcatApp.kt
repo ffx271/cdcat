@@ -37,10 +37,18 @@ class CdcatApp : Application() {
         settings = Settings(this)
         spotifyAuth = SpotifyAuth(settings, appScope)
         spotify = SpotifyApi(spotifyAuth, settings)
-        processor = Processor(store, settings, MusicBrainz(), Discogs(), spotify)
+        processor = Processor(store, settings, MusicBrainz(), Discogs(), spotify) { delayMs ->
+            ProcessWorker.enqueueDelayed(this, delayMs)
+        }
     }
 
     fun processNow() = ProcessWorker.enqueue(this)
+
+    /** User chose to resume after Spotify paused processing (quota or rate limit). */
+    fun resumeSpotify() {
+        settings.resumeSpotify()
+        processNow()
+    }
 
     /** After (re)connecting Spotify: clear Spotify errors so those CDs are processed again. */
     fun onSpotifyConnected() {

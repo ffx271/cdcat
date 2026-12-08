@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +49,13 @@ fun FollowUpScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Show ignored ($ignoredCount)", modifier = Modifier.weight(1f))
                 Switch(checked = showIgnored, onCheckedChange = { showIgnored = it })
+            }
+            val withErrors = items.filter { it.error != null }
+            if (withErrors.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { scope.launch { withErrors.forEach { actions.retry(it) } } },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) { Text("Retry all ${withErrors.size} with errors") }
             }
             if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -104,7 +112,7 @@ fun AllItemsScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
                 Column {
                     ItemRow(item)
                     Row {
-                        item.chosen?.let { c -> TextButton(onClick = { open(c.webUrl) }) { Text("Open in Spotify") } }
+                        item.chosen?.let { c -> SpotifyLinkButton(c) }
                         TextButton(onClick = { toDelete = item }) { Text("Delete") }
                     }
                     HorizontalDivider()

@@ -80,14 +80,16 @@ private fun PickCard(
                 Column(Modifier.weight(1f)) { ReleaseDetails(r) }
             }
             HorizontalDivider()
-            Text("Tap the matching Spotify album", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("Tap the matching album", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            SpotifyAttribution()
             item.candidates.forEach { c ->
                 OutlinedCard(Modifier.fillMaxWidth().clickable { onPick(c) }) {
                     Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CoverImage(c.imageUrl, null, size = 96.dp)
+                        CoverImage(c.imageUrl, null, size = 96.dp, spotifyArtwork = true)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(c.name, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Text(c.artists.joinToString(", "), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            // Spotify metadata is shown in full, unaltered.
+                            Text(c.name, style = MaterialTheme.typography.titleSmall)
+                            Text(c.artists.joinToString(", "), style = MaterialTheme.typography.bodySmall)
                             Text(
                                 listOfNotNull(c.year?.toString(), c.totalTracks?.let { "$it tracks" }).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
@@ -97,7 +99,7 @@ private fun PickCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            TextButton(onClick = { onOpen(c) }, contentPadding = PaddingValues(0.dp)) { Text("Open in Spotify") }
+                            SpotifyLinkButton(c)
                         }
                     }
                 }
