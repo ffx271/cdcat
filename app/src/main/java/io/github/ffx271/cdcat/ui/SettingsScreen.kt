@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -90,6 +91,22 @@ fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
                 color = if (state.spotifyConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             )
             loginStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+
+            var market by remember { mutableStateOf(state.spotifyMarket.orEmpty()) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = market,
+                    onValueChange = { market = it.filter { c -> c.isLetter() }.take(2).uppercase() },
+                    label = { Text("Spotify country") },
+                    supportingText = { Text("2 letters, e.g. US or GB: the country of your Spotify account") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    enabled = market.length == 2 && market != state.spotifyMarket,
+                    onClick = { app.settings.spotifyMarket = market },
+                ) { Text("Save") }
+            }
 
             Text("Spotify diagnostics", style = MaterialTheme.typography.titleSmall)
             SelectionContainer {

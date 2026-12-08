@@ -24,12 +24,13 @@ class SpotifyApi(private val auth: SpotifyAuth, private val settings: Settings) 
 
     /** Album search; Spotify now caps results at 10 per page. */
     suspend fun searchAlbums(query: String): List<SpotifyCandidate> {
-        val url = "$base/search".toHttpUrl().newBuilder()
+        val builder = "$base/search".toHttpUrl().newBuilder()
             .addQueryParameter("q", query)
             .addQueryParameter("type", "album")
             .addQueryParameter("limit", "10")
-            .addQueryParameter("market", "from_token")
-            .build()
+        // Explicit country: "from_token" needs the account's country, which Development Mode apps can't read.
+        settings.spotifyMarket?.let { builder.addQueryParameter("market", it) }
+        val url = builder.build()
         val body = call("GET", url) ?: return emptyList()
         val items = parseJson(body).obj()?.obj("albums")?.arr("items")?.objects().orEmpty()
         return items.mapNotNull { toCandidate(it) }

@@ -30,6 +30,8 @@ data class SettingsSnapshot(
     /** Logged in, but the login is missing permissions; the user must reconnect. */
     val spotifyNeedsReconnect: Boolean,
     val spotifyUser: String?,
+    /** Two-letter country used to filter Spotify search results to albums playable there. */
+    val spotifyMarket: String?,
     /** Permissions Spotify actually granted at the last login (for diagnostics). */
     val spotifyGrantedScopes: String?,
     /** Last error Spotify returned, with the request that caused it (for diagnostics). */
@@ -57,6 +59,21 @@ class Settings(context: Context) {
 
     /** Ready to call Spotify: logged in with every required permission. */
     val spotifyConnected: Boolean get() = refreshToken != null && !needsReconnect()
+
+    /**
+     * Two-letter country code for Spotify searches. Development Mode apps can't read the account's
+     * country (so `market=from_token` fails with "Insufficient client scope"); we send it explicitly.
+     * Defaults to the phone's region.
+     */
+    var spotifyMarket: String?
+        get() = marketPref()
+        set(v) = edit { putString(KEY_MARKET, v?.trim()?.uppercase()) }
+
+    private fun marketPref(): String? {
+        val stored = prefs.getString(KEY_MARKET, null)
+        if (stored != null) return stored.takeIf { it.length == 2 }
+        return java.util.Locale.getDefault().country.uppercase().takeIf { it.length == 2 }
+    }
 
     var spotifyUser: String?
         get() = prefs.getString(KEY_USER, null)
@@ -112,6 +129,7 @@ class Settings(context: Context) {
             spotifyConnected = loggedIn && !reconnect,
             spotifyNeedsReconnect = reconnect,
             spotifyUser = prefs.getString(KEY_USER, null),
+            spotifyMarket = marketPref(),
             spotifyGrantedScopes = prefs.getString(KEY_SCOPE, null),
             lastSpotifyError = prefs.getString(KEY_LAST_ERROR, null),
         )
@@ -125,6 +143,7 @@ class Settings(context: Context) {
         const val KEY_EXPIRES = "spotify_expires"
         const val KEY_USER = "spotify_user"
         const val KEY_SCOPE = "spotify_scope"
+        const val KEY_MARKET = "spotify_market"
         const val KEY_RECONNECT = "spotify_needs_reconnect"
         const val KEY_LAST_ERROR = "spotify_last_error"
     }
