@@ -1,16 +1,15 @@
 package io.github.ffx271.cdcat.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -23,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.ffx271.cdcat.CdcatApp
+import io.github.ffx271.cdcat.R
 import io.github.ffx271.cdcat.data.Item
 import io.github.ffx271.cdcat.data.Status
 import io.github.ffx271.cdcat.logic.Barcodes
@@ -38,16 +38,16 @@ fun ReviewScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
 
     ScreenScaffold(title = "Confirm CDs (${items.size})", onBack = onBack) { padding ->
         if (items.isEmpty()) {
-            Box(Modifier.padding(padding).fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    if (stillLookingUp > 0) "Still identifying $stillLookingUp CDs… they'll appear here." else "Nothing to confirm.",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
+            EmptyState(
+                icon = if (stillLookingUp > 0) R.drawable.ic_sync else R.drawable.ic_task_alt,
+                title = if (stillLookingUp > 0) "Still identifying $stillLookingUp CDs" else "All caught up",
+                body = if (stillLookingUp > 0) "They'll appear here when ready." else "Nothing needs confirming.",
+                modifier = Modifier.padding(padding),
+            )
         } else {
             LazyColumn(
                 Modifier.padding(padding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(items, key = { it.barcode }) { item ->
@@ -66,26 +66,30 @@ fun ReviewScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
 @Composable
 private fun ReviewCard(item: Item, onConfirm: () -> Unit, onReject: () -> Unit, onShowRelease: (Int) -> Unit) {
     val r = item.release ?: return
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CoverImage(r.coverUrl, r.altCoverUrl, size = 120.dp)
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CoverImage(r.coverUrl, r.altCoverUrl, size = 112.dp)
                 Column(Modifier.weight(1f)) {
                     ReleaseDetails(r)
                     Text(
                         "Barcode ${Barcodes.display(item.barcode)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
             if (item.releases.size > 1) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = item.selectedRelease > 0, onClick = { onShowRelease(item.selectedRelease - 1) }) { Text("‹ Prev") }
+                    TextButton(enabled = item.selectedRelease > 0, onClick = { onShowRelease(item.selectedRelease - 1) }) {
+                        Text("‹ Previous")
+                    }
                     Text(
                         "Match ${item.selectedRelease + 1} of ${item.releases.size}",
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(
                         enabled = item.selectedRelease < item.releases.size - 1,

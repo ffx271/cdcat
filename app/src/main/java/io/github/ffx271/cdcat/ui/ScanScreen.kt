@@ -2,10 +2,6 @@ package io.github.ffx271.cdcat.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.media.AudioManager
-import android.media.ToneGenerator
-import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -16,26 +12,32 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,8 +47,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -58,6 +66,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import io.github.ffx271.cdcat.CdcatApp
+import io.github.ffx271.cdcat.R
 import io.github.ffx271.cdcat.data.ItemStore
 import io.github.ffx271.cdcat.logic.Barcodes
 import kotlinx.coroutines.launch
@@ -74,6 +83,7 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val settings by app.settings.state.collectAsState()
 
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -90,16 +100,18 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
     var manual by remember { mutableStateOf("") }
     var manualError by remember { mutableStateOf<String?>(null) }
 
-    val tones = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }
-    DisposableEffect(Unit) {
+    val feedback = remember(view) { ScanFeedback(view) }
+    DisposableEffect(feedback) {
         onDispose {
-            tones.release()
+            feedback.release()
             // Start identifying everything that was just scanned.
             app.processNow()
         }
     }
 
     fun capture(code: String) {
+        // Beep and vibrate immediately, so it's clear the barcode was read.
+        feedback.barcodeRead(beep = settings.beepOnScan)
         lastCaptured = code
         mode = ScanMode.CAPTURED
         resultTitle = "Barcode ${Barcodes.display(code)}"
@@ -110,17 +122,13 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
                     added++
                     resultIsNew = true
                     resultDetail = "Added. It will be identified in the background."
-                    tones.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
-                    view.performHapticFeedback(
-                        if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
-                    )
                     app.processNow()
                 }
                 is ItemStore.AddResult.Duplicate -> {
                     resultIsNew = false
+                    feedback.duplicate(beep = settings.beepOnScan)
                     val title = r.item.release?.title
                     resultDetail = "Already scanned" + (if (title != null) ": $title" else "") + " (${r.item.status.label}). Skipped."
-                    tones.startTone(ToneGenerator.TONE_PROP_NACK, 200)
                 }
             }
         }
@@ -134,70 +142,79 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
         capture(code)
     }
 
-    ScreenScaffold(title = "Scan CDs", onBack = onBack) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+    ScreenScaffold(
+        title = "Scan CDs",
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = { showManual = !showManual }) { SymbolIcon(R.drawable.ic_keyboard, "Type a barcode") }
+        },
+    ) { padding ->
+        Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (hasPermission) {
                     CameraBarcodeView(onCode = { onCameraCode(it) })
-                    if (mode == ScanMode.SCANNING) {
-                        Text(
-                            "Looking for a barcode…",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(16.dp)
-                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
+                    Viewfinder(active = mode == ScanMode.SCANNING)
+                    AssistChip(
+                        onClick = {},
+                        label = {
+                            Text(
+                                when (mode) {
+                                    ScanMode.SCANNING -> "Looking for a barcode…"
+                                    ScanMode.READY -> "Line up the barcode, then tap Scan"
+                                    ScanMode.CAPTURED -> "$added new this session"
+                                },
+                            )
+                        },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                    )
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("cdcat needs the camera to read barcodes.")
-                        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                            Text("Allow camera")
-                        }
-                    }
+                    EmptyState(
+                        icon = R.drawable.ic_barcode_scanner,
+                        title = "Camera access needed",
+                        body = "cdcat uses the camera only to read CD barcodes.",
+                    )
+                    Button(
+                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
+                    ) { Text("Allow camera") }
                 }
             }
 
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                when (mode) {
-                    ScanMode.READY -> Text(
-                        if (added == 0) "Hold a CD's barcode up to the camera, then tap Scan." else "Ready for the next CD.",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    ScanMode.SCANNING -> Text("Hold the barcode steady in view.", style = MaterialTheme.typography.bodyLarge)
-                    ScanMode.CAPTURED -> Column {
-                        Text(
-                            resultTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (resultIsNew) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        )
-                        Text(resultDetail, style = MaterialTheme.typography.bodyMedium)
+            // Bottom panel: result, primary action, secondary actions.
+            Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(16.dp).navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (mode == ScanMode.CAPTURED) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SymbolIcon(
+                                if (resultIsNew) R.drawable.ic_check_circle else R.drawable.ic_error,
+                                null,
+                                Modifier.size(32.dp),
+                                tint = if (resultIsNew) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text(resultTitle, style = MaterialTheme.typography.titleMedium)
+                                Text(resultDetail, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
-                }
-                Text("$added new this session", style = MaterialTheme.typography.bodySmall)
 
-                val bigButton = Modifier.fillMaxWidth().height(64.dp)
-                when (mode) {
-                    ScanMode.READY -> Button(
-                        onClick = { mode = ScanMode.SCANNING },
-                        enabled = hasPermission,
-                        modifier = bigButton,
-                    ) { Text("Scan barcode", style = MaterialTheme.typography.titleMedium) }
-                    ScanMode.SCANNING -> OutlinedButton(
-                        onClick = { mode = ScanMode.READY },
-                        modifier = bigButton,
-                    ) { Text("Cancel this scan", style = MaterialTheme.typography.titleMedium) }
-                    ScanMode.CAPTURED -> Button(
-                        onClick = { mode = ScanMode.SCANNING },
-                        modifier = bigButton,
-                    ) { Text("Next CD", style = MaterialTheme.typography.titleMedium) }
-                }
-
-                if (showManual && mode != ScanMode.SCANNING) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showManual && mode != ScanMode.SCANNING) {
+                        val submit = {
+                            val code = Barcodes.canonical(manual)
+                            if (code == null) {
+                                manualError = "Not a valid UPC/EAN barcode"
+                            } else {
+                                manual = ""
+                                showManual = false
+                                capture(code)
+                            }
+                        }
                         OutlinedTextField(
                             value = manual,
                             onValueChange = { manual = it.filter { c -> c.isDigit() }.take(13); manualError = null },
@@ -205,29 +222,53 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
                             isError = manualError != null,
                             supportingText = if (manualError != null) { { Text(manualError.orEmpty()) } } else null,
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submit() }),
+                            trailingIcon = { TextButton(onClick = { submit() }) { Text("Add") } },
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        TextButton(onClick = {
-                            val code = Barcodes.canonical(manual)
-                            if (code == null) {
-                                manualError = "Not a valid UPC/EAN barcode"
-                            } else {
-                                manual = ""
-                                capture(code)
-                            }
-                        }) { Text("Add") }
                     }
-                }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (!showManual && mode != ScanMode.SCANNING) {
-                        TextButton(onClick = { showManual = true }) { Text("Type a barcode") }
+                    val primary = Modifier.fillMaxWidth().height(56.dp)
+                    when (mode) {
+                        ScanMode.READY -> Button(onClick = { mode = ScanMode.SCANNING }, enabled = hasPermission, modifier = primary) {
+                            SymbolIcon(R.drawable.ic_barcode_scanner, null)
+                            Text("Scan barcode", modifier = Modifier.padding(start = 8.dp))
+                        }
+                        ScanMode.SCANNING -> OutlinedButton(onClick = { mode = ScanMode.READY }, modifier = primary) {
+                            SymbolIcon(R.drawable.ic_close, null)
+                            Text("Cancel this scan", modifier = Modifier.padding(start = 8.dp))
+                        }
+                        ScanMode.CAPTURED -> Button(onClick = { mode = ScanMode.SCANNING }, modifier = primary) {
+                            SymbolIcon(R.drawable.ic_barcode_scanner, null)
+                            Text("Next CD", modifier = Modifier.padding(start = 8.dp))
+                        }
                     }
-                    OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Finish – back to menu") }
+                    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+                        Text("Finish – back to menu")
+                    }
                 }
             }
         }
+    }
+}
+
+/** Target frame over the camera preview; brighter while actively scanning. */
+@Composable
+private fun Viewfinder(active: Boolean) {
+    val color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f)
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width * 0.8f
+        val h = w * 0.45f
+        val topLeft = Offset((size.width - w) / 2, (size.height - h) / 2)
+        drawRoundRect(color = Color.Black.copy(alpha = 0.15f), topLeft = topLeft, size = Size(w, h), cornerRadius = CornerRadius(16.dp.toPx()))
+        drawRoundRect(
+            color = color,
+            topLeft = topLeft,
+            size = Size(w, h),
+            cornerRadius = CornerRadius(16.dp.toPx()),
+            style = Stroke(width = (if (active) 4 else 2).dp.toPx()),
+        )
     }
 }
 
