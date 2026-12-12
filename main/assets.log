@@ -31,7 +31,7 @@ full/Spotify_Full_Logo_RGB_White.png
 --- picked black: full/Spotify_Full_Logo_RGB_Black.png
 --- picked white: full/Spotify_Full_Logo_RGB_White.png
 total 112
-drwxr-xr-x 2 runner runner  4096 Dec  8 18:14 .
-drwxr-xr-x 6 runner runner  4096 Dec  8 18:14 ..
--rw-r--r-- 1 runner runner 50718 Dec  8 18:14 spotify_logo_black.png
--rw-r--r-- 1 runner runner 50953 Dec  8 18:14 spotify_logo_white.png
+drwxr-xr-x 2 runner runner  4096 Dec 12 16:17 .
+drwxr-xr-x 6 runner runner  4096 Dec 12 16:17 ..
+-rw-r--r-- 1 runner runner 50718 Dec 12 16:17 spotify_logo_black.png
+-rw-r--r-- 1 runner runner 50953 Dec 12 16:17 spotify_logo_white.png
