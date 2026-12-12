@@ -31,6 +31,8 @@ data class SettingsSnapshot(
     /** Spotify calls are paused until this time (epoch ms); Long.MAX_VALUE = until the user resumes. */
     val spotifyPausedUntil: Long,
     val spotifyPauseReason: String?,
+    /** Play a short beep when a barcode is read. */
+    val beepOnScan: Boolean,
 )
 
 /**
@@ -86,6 +88,10 @@ class Settings(context: Context) {
         val granted = prefs.getString(KEY_SCOPE, null)?.split(' ')?.toSet() ?: return true
         return granted.containsAll(SPOTIFY_CORE_SCOPES)
     }
+
+    var beepOnScan: Boolean
+        get() = prefs.getBoolean(KEY_BEEP, true)
+        set(v) = edit { putBoolean(KEY_BEEP, v) }
 
     var lastSpotifyError: String?
         get() = prefs.getString(KEY_LAST_ERROR, null)
@@ -144,6 +150,7 @@ class Settings(context: Context) {
             lastSpotifyError = prefs.getString(KEY_LAST_ERROR, null),
             spotifyPausedUntil = prefs.getLong(KEY_PAUSED_UNTIL, 0L),
             spotifyPauseReason = prefs.getString(KEY_PAUSE_REASON, null),
+            beepOnScan = prefs.getBoolean(KEY_BEEP, true),
         )
     }
 
@@ -160,5 +167,6 @@ class Settings(context: Context) {
         const val KEY_LAST_ERROR = "spotify_last_error"
         const val KEY_PAUSED_UNTIL = "spotify_paused_until"
         const val KEY_PAUSE_REASON = "spotify_pause_reason"
+        const val KEY_BEEP = "beep_on_scan"
     }
 }

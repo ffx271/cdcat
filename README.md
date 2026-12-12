@@ -120,3 +120,6 @@ Requires JDK 17 and the Android SDK (API 35).
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).
+
+Icons are [Material Symbols](https://github.com/google/material-design-icons) by Google, used under the
+Apache License 2.0 (see [third_party/material-symbols-LICENSE.txt](third_party/material-symbols-LICENSE.txt)).

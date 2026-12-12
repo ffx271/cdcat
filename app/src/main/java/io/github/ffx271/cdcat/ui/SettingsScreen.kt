@@ -1,5 +1,6 @@
 package io.github.ffx271.cdcat.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.ffx271.cdcat.CdcatApp
+import io.github.ffx271.cdcat.R
 import io.github.ffx271.cdcat.net.SpotifyAuth
 
 @Composable
@@ -44,7 +48,19 @@ fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Spotify", style = MaterialTheme.typography.titleLarge)
+            Text("Scanning", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            ListItem(
+                headlineContent = { Text("Beep when a barcode is read") },
+                supportingContent = { Text("Uses the media volume. You'll also feel a short vibration.") },
+                leadingContent = { SymbolIcon(R.drawable.ic_volume_up, null) },
+                trailingContent = {
+                    Switch(checked = state.beepOnScan, onCheckedChange = { app.settings.beepOnScan = it })
+                },
+                modifier = Modifier.clickable { app.settings.beepOnScan = !state.beepOnScan },
+            )
+            HorizontalDivider()
+
+            Text("Spotify", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Text(
                 "Create an app at developer.spotify.com (Web API), add this exact Redirect URI, " +
                     "then paste the app's Client ID below.",
@@ -100,7 +116,7 @@ fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
                 ) { Text("Save") }
             }
 
-            Text("Spotify diagnostics", style = MaterialTheme.typography.titleSmall)
+            Text("Spotify diagnostics", style = MaterialTheme.typography.labelLarge)
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -119,7 +135,7 @@ fun SettingsScreen(app: CdcatApp, onBack: () -> Unit) {
 
             HorizontalDivider()
 
-            Text("Discogs (optional)", style = MaterialTheme.typography.titleLarge)
+            Text("Discogs (optional)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Text(
                 "Used when MusicBrainz doesn't know a barcode. Generate a personal access token under " +
                     "Discogs → Settings → Developers.",

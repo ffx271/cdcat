@@ -4,6 +4,7 @@ package io.github.ffx271.cdcat.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +21,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,38 +38,110 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import io.github.ffx271.cdcat.R
 import io.github.ffx271.cdcat.data.Item
 import io.github.ffx271.cdcat.data.ReleaseInfo
+import io.github.ffx271.cdcat.data.Status
 import io.github.ffx271.cdcat.logic.Barcodes
 
+/**
+ * Standard Material 3 screen frame: top app bar (large and collapsing on top-level screens),
+ * optional floating action button and snackbar host.
+ */
 @Composable
 fun ScreenScaffold(
     title: String,
     onBack: (() -> Unit)?,
+    large: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val scrollBehavior = if (large) {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    }
+    val navigationIcon: @Composable () -> Unit = {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+        }
+    }
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
-                actions = actions,
-            )
+            if (large) {
+                LargeTopAppBar(
+                    title = { Text(title) },
+                    navigationIcon = navigationIcon,
+                    actions = actions,
+                    scrollBehavior = scrollBehavior,
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = navigationIcon,
+                    actions = actions,
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
+        snackbarHost = { if (snackbarHostState != null) SnackbarHost(snackbarHostState) },
+        floatingActionButton = floatingActionButton,
         content = content,
+    )
+}
+
+/** A Material Symbols icon from res/drawable. */
+@Composable
+fun SymbolIcon(@DrawableRes id: Int, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = Color.Unspecified) {
+    if (tint == Color.Unspecified) {
+        Icon(painterResource(id), contentDescription, modifier)
+    } else {
+        Icon(painterResource(id), contentDescription, modifier, tint = tint)
+    }
+}
+
+/** Centered empty state: icon, headline and supporting text. */
+@Composable
+fun EmptyState(@DrawableRes icon: Int, title: String, body: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        SymbolIcon(icon, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Section header used above groups of list items. */
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
     )
 }
 
@@ -79,11 +157,16 @@ fun CoverImage(url: String?, fallbackUrl: String?, size: Dp, modifier: Modifier 
         modifier
             .size(size)
             .clip(RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
         if (failed) {
-            Text("No cover", style = MaterialTheme.typography.labelSmall)
+            SymbolIcon(
+                R.drawable.ic_album,
+                contentDescription = "No cover",
+                modifier = Modifier.size(size / 2),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         } else {
             AsyncImage(
                 model = current,
@@ -98,56 +181,79 @@ fun CoverImage(url: String?, fallbackUrl: String?, size: Dp, modifier: Modifier 
     }
 }
 
-/** Two-line description of an identified release. */
+/** Description of an identified release, using Material type roles. */
 @Composable
 fun ReleaseDetails(r: ReleaseInfo) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(r.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        Text(r.artistDisplay, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(r.title, style = MaterialTheme.typography.titleMedium)
+        Text(r.artistDisplay, style = MaterialTheme.typography.bodyMedium)
         val line1 = listOfNotNull(r.year?.toString(), r.country, r.format).joinToString(" · ")
-        if (line1.isNotBlank()) Text(line1, style = MaterialTheme.typography.bodySmall)
+        if (line1.isNotBlank()) {
+            Text(line1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         val line2 = listOfNotNull(r.label, r.catalogNumber).joinToString(" · ")
-        if (line2.isNotBlank()) Text(line2, style = MaterialTheme.typography.bodySmall)
+        if (line2.isNotBlank()) {
+            Text(line2, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         val tracks = listOfNotNull(
             r.trackCount?.let { "$it tracks" },
             r.discCount?.takeIf { it > 1 }?.let { "$it discs" },
             "via ${r.source}",
         ).joinToString(" · ")
-        Text(tracks, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tracks, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-/** Compact row for lists: cover, title/artist (or barcode), status and any note/error. */
+/** Icon and colour for an item's status. */
 @Composable
-fun ItemRow(item: Item, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
-    val r = item.release
-    Row(modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        CoverImage(
-            url = r?.coverUrl,
-            fallbackUrl = r?.altCoverUrl,
-            size = 56.dp,
-        )
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(
-                r?.title ?: "Barcode ${Barcodes.display(item.barcode)}",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (r != null) {
-                Text(r.artistDisplay, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(
-                item.status.label + if (item.ignored) " (ignored)" else "",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (item.needsFollowUp) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-            val extra = item.error ?: item.note
-            if (extra != null) {
-                Text(extra, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        trailing()
+fun statusIcon(item: Item): Pair<Int, Color> {
+    val c = MaterialTheme.colorScheme
+    return when {
+        item.error != null -> R.drawable.ic_error to c.error
+        item.status == Status.SAVED -> R.drawable.ic_check_circle to c.primary
+        item.status == Status.ALREADY_SAVED -> R.drawable.ic_task_alt to c.primary
+        item.status.isFailure -> R.drawable.ic_error to c.error
+        item.status == Status.AWAITING_CONFIRM -> R.drawable.ic_fact_check to c.tertiary
+        item.status == Status.NEEDS_PICK -> R.drawable.ic_touch_app to c.tertiary
+        else -> R.drawable.ic_sync to c.onSurfaceVariant
     }
+}
+
+/** Material list item for a CD: cover, artist (overline), title, and status with any note or error. */
+@Composable
+fun ItemListItem(item: Item, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    val r = item.release
+    val (icon, color) = statusIcon(item)
+    val artist = r?.artistDisplay
+    ListItem(
+        modifier = modifier,
+        leadingContent = { CoverImage(url = r?.coverUrl, fallbackUrl = r?.altCoverUrl, size = 56.dp) },
+        overlineContent = if (artist != null) {
+            { Text(artist, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        } else {
+            null
+        },
+        headlineContent = {
+            Text(r?.title ?: "Barcode ${Barcodes.display(item.barcode)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SymbolIcon(icon, null, Modifier.size(16.dp), tint = color)
+                    Text(
+                        item.status.label + if (item.ignored) " · ignored" else "",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = color,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                (item.error ?: item.note)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        },
+        trailingContent = trailing,
+    )
 }
 
 @Composable
