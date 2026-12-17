@@ -1,3 +1,6 @@
+import java.time.LocalDate
+import java.time.ZoneOffset
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -23,7 +26,7 @@ android {
         buildConfigField(
             "String",
             "BUILD_DATE",
-            "\"" + java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString() + "\"",
+            "\"" + LocalDate.now(ZoneOffset.UTC).toString() + "\"",
         )
     }
 
