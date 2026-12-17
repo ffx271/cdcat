@@ -25,13 +25,12 @@ you can try again, delete the CD (so it can be re-scanned), or **ignore** it to 
 
 ## Installing
 
-Every push builds an APK with GitHub Actions and publishes it as a GitHub release:
+Open this link on your phone, then open the downloaded file. Allow installs from your browser if asked.
 
-- `main` → release **build-main** (marked *Latest*)
-- other branches → pre-release **build-&lt;branch&gt;**
+**[Download the latest version](https://github.com/ffx271/cdcat/releases/latest/download/cdcat.apk)**
 
-On your phone, open the repository's **Releases** page, download `cdcat-main.apk`, and open it.
-You'll need to allow installs from your browser the first time.
+Every build of `main` is posted there, and installs over the previous one (once the signing key below is set).
+Other branches are published as pre-releases named **build-&lt;branch&gt;**.
 
 ### Stable signing key (do this once, before the first install)
 

@@ -85,11 +85,14 @@ jobs:
         run: |
           BR="${GITHUB_REF_NAME//\//-}"
           TAG="build-$BR"
-          cp app/build/outputs/apk/release/app-release.apk "cdcat-$BR.apk"
+          # main gets a fixed name so .../releases/latest/download/cdcat.apk always works.
+          APK="cdcat-$BR.apk"
+          if [ "$BR" = "main" ]; then APK="cdcat.apk"; fi
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
           gh release delete "$TAG" --yes --cleanup-tag || true
           PRE="--prerelease"
           if [ "$BR" = "main" ]; then PRE="--latest"; fi
-          gh release create "$TAG" "cdcat-$BR.apk" $PRE \
+          gh release create "$TAG" "$APK" $PRE \
             --target "$GITHUB_SHA" \
             --title "cdcat ($BR) build ${GITHUB_RUN_NUMBER}" \
             --notes "Automatic build of ${GITHUB_SHA::7} on $BR."

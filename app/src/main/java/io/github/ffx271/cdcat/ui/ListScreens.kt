@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -77,12 +76,14 @@ fun FollowUpScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
             if (items.isEmpty()) {
                 EmptyState(R.drawable.ic_task_alt, "Nothing needs attention", "CDs that couldn't be identified or found on Spotify appear here.")
             } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(items, key = { it.barcode }) { item ->
-                        Column {
-                            ItemListItem(item)
+                        ItemTile(item, below = {
                             Row(
-                                Modifier.fillMaxWidth().padding(start = 88.dp, end = 8.dp),
+                                Modifier.fillMaxWidth().padding(start = 64.dp, top = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -98,8 +99,7 @@ fun FollowUpScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
                                 }
                                 IconButton(onClick = { toDelete = item }) { SymbolIcon(R.drawable.ic_delete, "Delete") }
                             }
-                            HorizontalDivider()
-                        }
+                        })
                     }
                 }
             }
@@ -127,18 +127,17 @@ fun AllItemsScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
         if (items.isEmpty()) {
             EmptyState(R.drawable.ic_library_music, "No CDs yet", "Scanned CDs appear here.", Modifier.padding(padding))
         } else {
-            LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(bottom = 16.dp)) {
+            LazyColumn(
+                Modifier.padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(items, key = { it.barcode }) { item ->
-                    Column {
-                        ItemListItem(
-                            item,
-                            trailing = { IconButton(onClick = { toDelete = item }) { SymbolIcon(R.drawable.ic_delete, "Delete") } },
-                        )
-                        item.chosen?.let { c ->
-                            Row(Modifier.padding(start = 80.dp)) { SpotifyLinkButton(c) }
-                        }
-                        HorizontalDivider()
-                    }
+                    ItemTile(
+                        item,
+                        trailing = { IconButton(onClick = { toDelete = item }) { SymbolIcon(R.drawable.ic_delete, "Delete") } },
+                        below = item.chosen?.let { c -> { Row(Modifier.padding(start = 64.dp)) { SpotifyLinkButton(c) } } },
+                    )
                 }
             }
         }

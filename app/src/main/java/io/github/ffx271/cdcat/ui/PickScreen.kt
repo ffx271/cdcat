@@ -2,16 +2,11 @@ package io.github.ffx271.cdcat.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +14,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.ffx271.cdcat.CdcatApp
 import io.github.ffx271.cdcat.R
@@ -27,14 +24,17 @@ import io.github.ffx271.cdcat.data.SpotifyCandidate
 import io.github.ffx271.cdcat.data.Status
 import kotlinx.coroutines.launch
 
-/** For CDs without a near-certain match: compare the CD with Spotify's covers and pick one. */
+/**
+ * For CDs without a near-certain match: one swipeable card per CD, comparing it with Spotify's albums.
+ * A light card keeps Spotify's artwork and (black) logo on the plain background its guidelines expect.
+ */
 @Composable
 fun PickScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
     val all by app.store.items.collectAsState()
     val items = all.filter { it.status == Status.NEEDS_PICK }.sortedBy { it.scannedAt }
     val scope = rememberCoroutineScope()
 
-    ScreenScaffold(title = "Choose matches (${items.size})", onBack = onBack) { padding ->
+    ScreenScaffold(title = "Choose matches", onBack = onBack, closeIcon = true) { padding ->
         if (items.isEmpty()) {
             EmptyState(
                 icon = R.drawable.ic_task_alt,
@@ -43,60 +43,71 @@ fun PickScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
                 modifier = Modifier.padding(padding),
             )
         } else {
-            LazyColumn(
-                Modifier.padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(items, key = { it.barcode }) { item ->
-                    PickCard(
-                        item = item,
-                        onPick = { c -> scope.launch { actions.pick(item, c) } },
-                        onNone = { scope.launch { actions.noneOfThese(item) } },
-                    )
-                }
+            CardDeck(items, padding) { item, index, count, _ ->
+                PickCard(
+                    item = item,
+                    index = index,
+                    count = count,
+                    onPick = { c -> scope.launch { actions.pick(item, c) } },
+                    onNone = { scope.launch { actions.noneOfThese(item) } },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PickCard(item: Item, onPick: (SpotifyCandidate) -> Unit, onNone: () -> Unit) {
+private fun PickCard(item: Item, index: Int, count: Int, onPick: (SpotifyCandidate) -> Unit, onNone: () -> Unit) {
     val r = item.release ?: return
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Your CD", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    val c = MaterialTheme.colorScheme
+    FullCard(c.surfaceContainerLowest, c.onSurface) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Your CD", style = MaterialTheme.typography.labelLarge, color = c.primary)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                CoverImage(r.coverUrl, r.altCoverUrl, size = 96.dp)
-                Column(Modifier.weight(1f)) { ReleaseDetails(r) }
+                CoverImage(r.coverUrl, r.altCoverUrl, size = 88.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(r.artistDisplay, style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                    Text(r.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                    Text(
+                        listOfNotNull(r.year?.toString(), r.trackCount?.let { "$it tracks" }, r.label).joinToString(" \u00b7 "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.onSurfaceVariant,
+                    )
+                }
             }
-            HorizontalDivider()
-            Text("Tap the matching album", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Tap the matching album",
+                style = MaterialTheme.typography.labelLarge,
+                color = c.primary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
             SpotifyAttribution()
-            item.candidates.forEach { c ->
-                OutlinedCard(onClick = { onPick(c) }, modifier = Modifier.fillMaxWidth()) {
+            item.candidates.forEach { cand ->
+                Tile(onClick = { onPick(cand) }) {
                     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        CoverImage(c.imageUrl, null, size = 96.dp, spotifyArtwork = true)
+                        // Spotify artwork: uncropped, small corners, nothing on top of it.
+                        CoverImage(cand.imageUrl, null, size = 88.dp, spotifyArtwork = true)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             // Spotify metadata is shown in full, unaltered.
-                            Text(c.name, style = MaterialTheme.typography.titleSmall)
-                            Text(c.artists.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
+                            Text(cand.name, style = MaterialTheme.typography.titleMedium)
+                            Text(cand.artists.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                listOfNotNull(c.year?.toString(), c.totalTracks?.let { "$it tracks" }).joinToString(" · "),
+                                listOfNotNull(cand.year?.toString(), cand.totalTracks?.let { "$it tracks" })
+                                    .joinToString(" \u00b7 ") + " \u00b7 match ${(cand.score * 100).toInt()}%",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = c.onSurfaceVariant,
                             )
-                            Text(
-                                "Match ${(c.score * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            SpotifyLinkButton(c)
+                            SpotifyLinkButton(cand)
                         }
                     }
                 }
             }
-            TextButton(onClick = onNone, modifier = Modifier.fillMaxWidth()) { Text("None of these") }
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            TextButton(onClick = onNone, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("None of these", style = MaterialTheme.typography.titleMedium)
+            }
+            SwipeHint(index, count, c.onSurfaceVariant)
         }
     }
 }
