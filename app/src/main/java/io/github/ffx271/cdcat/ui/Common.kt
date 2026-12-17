@@ -6,6 +6,21 @@ import android.content.Intent
 import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +37,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -63,6 +77,8 @@ fun ScreenScaffold(
     title: String,
     onBack: (() -> Unit)?,
     large: Boolean = false,
+    /** Show a close (✕) button instead of a back arrow: for task screens such as scanning. */
+    closeIcon: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
     floatingActionButton: @Composable () -> Unit = {},
@@ -76,7 +92,11 @@ fun ScreenScaffold(
     val navigationIcon: @Composable () -> Unit = {
         if (onBack != null) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                if (closeIcon) {
+                    SymbolIcon(R.drawable.ic_close, "Back to home")
+                } else {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
             }
         }
     }
@@ -219,41 +239,146 @@ fun statusIcon(item: Item): Pair<Int, Color> {
     }
 }
 
-/** Material list item for a CD: cover, artist (overline), title, and status with any note or error. */
+/** A pale green rounded tile, as used for every list in the app. */
 @Composable
-fun ItemListItem(item: Item, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+fun Tile(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    color: Color = MaterialTheme.colorScheme.secondaryContainer,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    if (onClick != null) {
+        Surface(onClick = onClick, shape = shape, color = color, modifier = modifier.fillMaxWidth().heightIn(min = 80.dp)) { content() }
+    } else {
+        Surface(shape = shape, color = color, modifier = modifier.fillMaxWidth().heightIn(min = 80.dp)) { content() }
+    }
+}
+
+/** Round badge with a number: gold when something needs the user, green otherwise. */
+@Composable
+fun CountCircle(count: Int, needsYou: Boolean, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = if (needsYou && count > 0) c.tertiary else c.primary,
+        contentColor = if (needsYou && count > 0) c.onTertiary else c.onPrimary,
+        modifier = modifier.size(40.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(if (count > 999) "999+" else "$count", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** A full-height card with large rounded corners; the content scrolls if it doesn't fit. */
+@Composable
+fun FullCard(
+    color: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(28.dp), color = color, contentColor = contentColor, modifier = modifier.fillMaxSize()) {
+        BoxWithConstraints {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .fillMaxWidth()
+                    .heightIn(min = maxHeight)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                content = content,
+            )
+        }
+    }
+}
+
+/** Position dots for swipeable cards; the current one is a wider pill. */
+@Composable
+fun PageDots(page: Int, count: Int, modifier: Modifier = Modifier) {
+    if (count <= 1) return
+    // With many cards, show a window of dots around the current one.
+    val maxDots = 9
+    val start = (page - maxDots / 2).coerceIn(0, (count - maxDots).coerceAtLeast(0))
+    val end = minOf(count, start + maxDots)
+    Row(
+        modifier.clearAndSetSemantics { contentDescription = "Card ${page + 1} of $count" },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (i in start until end) {
+            val on = i == page
+            Box(
+                Modifier
+                    .height(8.dp)
+                    .width(if (on) 24.dp else 8.dp)
+                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape),
+            )
+        }
+    }
+}
+
+/** Primary action in gold on a green card, 56dp tall. */
+@Composable
+fun GoldButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, @DrawableRes icon: Int? = null) {
+    val c = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = c.tertiary, contentColor = c.onTertiary),
+        modifier = modifier.heightIn(min = 56.dp),
+    ) {
+        if (icon != null) {
+            SymbolIcon(icon, null, Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(text, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** A CD as a rounded tile: cover, artist, title, and status with any note or error. */
+@Composable
+fun ItemTile(item: Item, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null, below: (@Composable () -> Unit)? = null) {
     val r = item.release
     val (icon, color) = statusIcon(item)
-    val artist = r?.artistDisplay
-    ListItem(
-        modifier = modifier,
-        leadingContent = { CoverImage(url = r?.coverUrl, fallbackUrl = r?.altCoverUrl, size = 56.dp) },
-        overlineContent = if (artist != null) {
-            { Text(artist, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        } else {
-            null
-        },
-        headlineContent = {
-            Text(r?.title ?: "Barcode ${Barcodes.display(item.barcode)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        supportingContent = {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SymbolIcon(icon, null, Modifier.size(16.dp), tint = color)
+    Tile(modifier) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CoverImage(url = r?.coverUrl, fallbackUrl = r?.altCoverUrl, size = 56.dp)
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    if (r != null) {
+                        Text(
+                            r.artistDisplay,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
-                        item.status.label + if (item.ignored) " · ignored" else "",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = color,
-                        modifier = Modifier.padding(start = 4.dp),
+                        r?.title ?: "Barcode ${Barcodes.display(item.barcode)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                        SymbolIcon(icon, null, Modifier.size(16.dp), tint = color)
+                        Text(
+                            item.status.label + if (item.ignored) " \u00b7 ignored" else "",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = color,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                    (item.error ?: item.note)?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                (item.error ?: item.note)?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+                if (trailing != null) trailing()
             }
-        },
-        trailingContent = trailing,
-    )
+            if (below != null) below()
+        }
+    }
 }
 
 @Composable

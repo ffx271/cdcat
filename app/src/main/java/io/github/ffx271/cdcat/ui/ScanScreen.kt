@@ -13,6 +13,11 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,6 +150,7 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
     ScreenScaffold(
         title = "Scan CDs",
         onBack = onBack,
+        closeIcon = true,
         actions = {
             IconButton(onClick = { showManual = !showManual }) { SymbolIcon(R.drawable.ic_keyboard, "Type a barcode") }
         },
@@ -154,22 +160,16 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
                 if (hasPermission) {
                     CameraBarcodeView(onCode = { onCameraCode(it) })
                     Viewfinder(active = mode == ScanMode.SCANNING)
-                    AssistChip(
-                        onClick = {},
-                        label = {
-                            Text(
-                                when (mode) {
-                                    ScanMode.SCANNING -> "Looking for a barcode…"
-                                    ScanMode.READY -> "Line up the barcode, then tap Scan"
-                                    ScanMode.CAPTURED -> "$added new this session"
-                                },
-                            )
-                        },
-                        colors = AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ),
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-                    )
+                    if (mode == ScanMode.SCANNING) {
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("Looking for a barcode\u2026") },
+                            colors = AssistChipDefaults.assistChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                        )
+                    }
                 } else {
                     EmptyState(
                         icon = R.drawable.ic_barcode_scanner,
@@ -184,22 +184,37 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
             }
 
             // Bottom panel: result, primary action, secondary actions.
-            Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+            // Deep green card with the result and a gold main button, like the Italian Cards example cards.
+            val green = MaterialTheme.colorScheme.primaryContainer
+            val onGreen = MaterialTheme.colorScheme.onPrimaryContainer
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = green,
+                contentColor = onGreen,
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
+            ) {
                 Column(
-                    Modifier.padding(16.dp).navigationBarsPadding(),
+                    Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (mode != ScanMode.CAPTURED) {
+                        Text(
+                            if (mode == ScanMode.SCANNING) "Hold the barcode steady in the frame" else "Line up a CD's barcode",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text("$added new this session", style = MaterialTheme.typography.bodyMedium, color = onGreen.copy(alpha = 0.85f))
+                    }
                     if (mode == ScanMode.CAPTURED) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SymbolIcon(
                                 if (resultIsNew) R.drawable.ic_check_circle else R.drawable.ic_error,
                                 null,
                                 Modifier.size(32.dp),
-                                tint = if (resultIsNew) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                tint = if (resultIsNew) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.errorContainer,
                             )
                             Column(Modifier.padding(start = 12.dp)) {
-                                Text(resultTitle, style = MaterialTheme.typography.titleMedium)
-                                Text(resultDetail, style = MaterialTheme.typography.bodyMedium)
+                                Text(resultTitle, style = MaterialTheme.typography.titleLarge)
+                                Text(resultDetail, style = MaterialTheme.typography.bodyLarge, color = onGreen.copy(alpha = 0.85f))
                             }
                         }
                     }
@@ -225,28 +240,35 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { submit() }),
                             trailingIcon = { TextButton(onClick = { submit() }) { Text("Add") } },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = onGreen, unfocusedTextColor = onGreen,
+                                focusedBorderColor = MaterialTheme.colorScheme.tertiary, unfocusedBorderColor = onGreen.copy(alpha = 0.6f),
+                                focusedLabelColor = MaterialTheme.colorScheme.tertiary, unfocusedLabelColor = onGreen.copy(alpha = 0.85f),
+                                cursorColor = MaterialTheme.colorScheme.tertiary,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
-                    val primary = Modifier.fillMaxWidth().height(56.dp)
+                    val primary = Modifier.fillMaxWidth()
                     when (mode) {
-                        ScanMode.READY -> Button(onClick = { mode = ScanMode.SCANNING }, enabled = hasPermission, modifier = primary) {
-                            SymbolIcon(R.drawable.ic_barcode_scanner, null)
-                            Text("Scan barcode", modifier = Modifier.padding(start = 8.dp))
-                        }
-                        ScanMode.SCANNING -> OutlinedButton(onClick = { mode = ScanMode.READY }, modifier = primary) {
-                            SymbolIcon(R.drawable.ic_close, null)
-                            Text("Cancel this scan", modifier = Modifier.padding(start = 8.dp))
-                        }
-                        ScanMode.CAPTURED -> Button(onClick = { mode = ScanMode.SCANNING }, modifier = primary) {
-                            SymbolIcon(R.drawable.ic_barcode_scanner, null)
-                            Text("Next CD", modifier = Modifier.padding(start = 8.dp))
-                        }
+                        ScanMode.READY -> GoldButton(
+                            "Scan barcode", { mode = ScanMode.SCANNING }, primary,
+                            enabled = hasPermission, icon = R.drawable.ic_barcode_scanner,
+                        )
+                        ScanMode.SCANNING -> OutlinedButton(
+                            onClick = { mode = ScanMode.READY },
+                            border = BorderStroke(1.dp, onGreen.copy(alpha = 0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = onGreen),
+                            modifier = primary.heightIn(min = 56.dp),
+                        ) { Text("Cancel this scan", style = MaterialTheme.typography.titleMedium) }
+                        ScanMode.CAPTURED -> GoldButton("Next CD", { mode = ScanMode.SCANNING }, primary, icon = R.drawable.ic_barcode_scanner)
                     }
-                    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-                        Text("Finish – back to menu")
-                    }
+                    TextButton(
+                        onClick = onBack,
+                        colors = ButtonDefaults.textButtonColors(contentColor = onGreen),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text("Finish – back to menu", style = MaterialTheme.typography.titleMedium) }
                 }
             }
         }
@@ -256,7 +278,7 @@ fun ScanScreen(app: CdcatApp, onBack: () -> Unit) {
 /** Target frame over the camera preview; brighter while actively scanning. */
 @Composable
 private fun Viewfinder(active: Boolean) {
-    val color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f)
+    val color = if (active) MaterialTheme.colorScheme.tertiary else Color.White.copy(alpha = 0.7f)
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width * 0.8f
         val h = w * 0.45f
