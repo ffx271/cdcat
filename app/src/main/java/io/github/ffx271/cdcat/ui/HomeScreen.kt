@@ -205,7 +205,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         title = { Text("cdcat") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AboutRow("Version", BuildConfig.VERSION_NAME)
+                AboutRow("Version", "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
                 AboutRow("Built", BuildConfig.BUILD_DATE)
                 Text(
                     "Scan CDs and add them to your Spotify library. Free software under the GPL-3.0.",

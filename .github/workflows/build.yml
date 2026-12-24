@@ -3,6 +3,7 @@ name: build
 on:
   push:
     branches: ['**']
+    tags: ['v*']
     paths-ignore: ['**.md']
   workflow_dispatch:
 
@@ -78,8 +79,21 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleRelease 2>&1 | tee build.log
 
+      - name: Publish a versioned release for a tag (e.g. v1.0.0)
+        if: success() && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          cp app/build/outputs/apk/release/app-release.apk "cdcat-$VER.apk"
+          NOTES="Release $GITHUB_REF_NAME. See CHANGELOG.md for what's included."
+          # Not marked "latest": the latest/download/cdcat.apk link keeps following main.
+          gh release create "$GITHUB_REF_NAME" "cdcat-$VER.apk" --verify-tag --latest=false \
+            --title "cdcat $GITHUB_REF_NAME" --notes "$NOTES" \
+            || gh release upload "$GITHUB_REF_NAME" "cdcat-$VER.apk" --clobber
+
       - name: Publish APK as a GitHub release
-        if: success()
+        if: success() && github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

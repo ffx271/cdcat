@@ -8,6 +8,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// The app's version. Bump this for each release; the build number comes from CI.
+val appVersion = "1.0.0"
+
 // CI signs with a stable key when these env vars are present (see README),
 // so new APKs install over old ones without losing data.
 val releaseKeystore: String? = System.getenv("CDCAT_KEYSTORE")
@@ -22,7 +25,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        versionName = appVersion
         buildConfigField(
             "String",
             "BUILD_DATE",
