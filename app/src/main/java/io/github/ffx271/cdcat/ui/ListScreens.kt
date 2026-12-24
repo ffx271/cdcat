@@ -50,7 +50,8 @@ fun FollowUpScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
     fun ignore(item: Item) = scope.launch {
         actions.setIgnored(item, true)
         val result = snackbar.showSnackbar("Ignored", actionLabel = "Undo", duration = SnackbarDuration.Short)
-        if (result == SnackbarResult.ActionPerformed) actions.setIgnored(item, false)
+        // Photos are deleted only once the undo window has passed.
+        if (result == SnackbarResult.ActionPerformed) actions.setIgnored(item, false) else actions.ignoreAndDeletePhotos(item)
     }
 
     ScreenScaffold(title = "Follow-up (${items.size})", onBack = onBack, snackbarHostState = snackbar) { padding ->
@@ -87,7 +88,7 @@ fun FollowUpScreen(app: CdcatApp, actions: Actions, onBack: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "Barcode ${Barcodes.display(item.barcode)}",
+                                    item.placeholderTitle,
                                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -154,8 +155,9 @@ private fun ConfirmDelete(item: Item, onDismiss: () -> Unit, onConfirm: () -> Un
         title = { Text("Delete this CD?") },
         text = {
             Text(
-                "Removes ${item.release?.title ?: "barcode " + Barcodes.display(item.barcode)} from cdcat so it can be scanned " +
-                    "again. Nothing is removed from Spotify.",
+                "Removes ${item.release?.title ?: item.placeholderTitle.lowercase()} from cdcat" +
+                    (if (item.isPhoto) " and deletes its photos." else " so it can be scanned again.") +
+                    " Nothing is removed from Spotify.",
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Delete") } },

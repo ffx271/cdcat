@@ -9,7 +9,12 @@ plugins {
 }
 
 // The app's version. Bump this for each release; the build number comes from CI.
-val appVersion = "1.0.0"
+val appVersion = "2.0.0-beta"
+
+// Version 2 is developed on the v2 branch and installs as a separate "cdcat beta" app next to 1.0.
+// When v2 replaces 1.0: remove the suffix, set returnScheme back to "cdcat", and rename in strings.xml.
+val betaSuffix = ".beta"
+val returnScheme = "cdcatbeta"
 
 // CI signs with a stable key when these env vars are present (see README),
 // so new APKs install over old ones without losing data.
@@ -22,6 +27,9 @@ android {
 
     defaultConfig {
         applicationId = "io.github.ffx271.cdcat"
+        applicationIdSuffix = betaSuffix
+        manifestPlaceholders["returnScheme"] = returnScheme
+        buildConfigField("String", "RETURN_SCHEME", "\"$returnScheme\"")
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
@@ -88,6 +96,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // On-device text recognition (Latin script, model bundled in the app: works offline).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

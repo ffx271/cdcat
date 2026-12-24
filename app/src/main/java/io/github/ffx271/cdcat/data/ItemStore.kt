@@ -44,6 +44,13 @@ class ItemStore(private val file: File) {
         AddResult.Added(item)
     }
 
+    /** Adds a photographed record (no barcode yet). */
+    suspend fun addPhotoItem(id: String, photos: List<String>): Item = mutex.withLock {
+        val item = Item(barcode = id, scannedAt = System.currentTimeMillis(), source = Source.PHOTO, photos = photos)
+        commit(_items.value + item)
+        item
+    }
+
     /** Applies [transform] to the item if it exists; returns the updated item. */
     suspend fun update(barcode: String, transform: (Item) -> Item): Item? = mutex.withLock {
         var updated: Item? = null

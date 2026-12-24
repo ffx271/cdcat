@@ -20,19 +20,23 @@ object Matcher {
 
     data class Breakdown(val title: Double, val artist: Double, val tracks: Double, val year: Double, val total: Double)
 
-    fun breakdown(cd: ReleaseInfo, c: SpotifyCandidate): Breakdown {
+    /**
+     * [vinyl]: records are matched to the album rather than a specific digital edition, and track counts
+     * are less reliable (CD-era reissues add bonus tracks), so they weigh less and need not be exact.
+     */
+    fun breakdown(cd: ReleaseInfo, c: SpotifyCandidate, vinyl: Boolean = false): Breakdown {
         val t = TextNorm.titleSim(cd.title, c.name)
         val a = if (cd.artists.isEmpty() || c.artists.isEmpty()) 0.5 else TextNorm.artistSim(cd.artists, c.artists)
         val tr = trackScore(cd.trackCount, c.totalTracks)
         val y = yearScore(cd.year, c.year)
-        var total = 0.45 * t + 0.30 * a + 0.20 * tr + 0.05 * y
+        var total = if (vinyl) 0.55 * t + 0.30 * a + 0.10 * tr + 0.05 * y else 0.45 * t + 0.30 * a + 0.20 * tr + 0.05 * y
         // Prefer the edition closest to the CD: penalise remaster/deluxe labels on one side only.
         if (TextNorm.hasEditionMarker(cd.title) != TextNorm.hasEditionMarker(c.name)) total -= 0.06
         return Breakdown(t, a, tr, y, total.coerceIn(0.0, 1.0))
     }
 
-    fun score(cd: ReleaseInfo, c: SpotifyCandidate): SpotifyCandidate =
-        if (c.upcVerified) c.copy(score = 1.0) else c.copy(score = breakdown(cd, c).total)
+    fun score(cd: ReleaseInfo, c: SpotifyCandidate, vinyl: Boolean = false): SpotifyCandidate =
+        if (c.upcVerified) c.copy(score = 1.0) else c.copy(score = breakdown(cd, c, vinyl).total)
 
     fun trackScore(cdTracks: Int?, spTracks: Int?): Double {
         if (cdTracks == null || spTracks == null || cdTracks <= 0) return 0.5
@@ -57,15 +61,19 @@ object Matcher {
      * Auto-accept only when near-certain: verified UPC, or an exact-looking title/artist/track match
      * that is clearly ahead of the next candidate. Everything else is for the user to pick.
      */
-    fun decide(cd: ReleaseInfo, scored: List<SpotifyCandidate>): Decision {
+    fun decide(cd: ReleaseInfo, scored: List<SpotifyCandidate>, vinyl: Boolean = false): Decision {
         val sorted = scored.distinctBy { it.id }.sortedByDescending { it.score }
         sorted.firstOrNull { it.upcVerified }?.let { return Decision.Auto(it) }
         val best = sorted.firstOrNull() ?: return Decision.None
         val second = sorted.getOrNull(1)
-        val b = breakdown(cd, best)
+        val b = breakdown(cd, best, vinyl)
         val clearlyAhead = second == null || best.score - second.score >= AUTO_MARGIN
-        val exactTracks = cd.trackCount != null && cd.trackCount == best.totalTracks
-        if (best.score >= AUTO_SCORE && b.title >= 0.95 && b.artist >= 0.9 && exactTracks && clearlyAhead) {
+        val tracksOk = if (vinyl) {
+            cd.trackCount == null || best.totalTracks == null || kotlin.math.abs(cd.trackCount - best.totalTracks) <= 2
+        } else {
+            cd.trackCount != null && cd.trackCount == best.totalTracks
+        }
+        if (best.score >= AUTO_SCORE && b.title >= 0.95 && b.artist >= 0.9 && tracksOk && clearlyAhead) {
             return Decision.Auto(best)
         }
         val plausible = sorted.filter { it.score >= MIN_CANDIDATE_SCORE }.take(MAX_PICK_CANDIDATES)

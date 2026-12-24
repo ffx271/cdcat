@@ -2,6 +2,11 @@ package io.github.ffx271.cdcat.work
 
 import android.util.Log
 import io.github.ffx271.cdcat.data.Item
+import io.github.ffx271.cdcat.data.PhotoStore
+import io.github.ffx271.cdcat.data.ReleaseInfo
+import io.github.ffx271.cdcat.logic.Clues
+import io.github.ffx271.cdcat.logic.PhotoMatcher
+import io.github.ffx271.cdcat.logic.TextClues
 import io.github.ffx271.cdcat.data.ItemStore
 import io.github.ffx271.cdcat.data.Settings
 import io.github.ffx271.cdcat.data.SpotifyCandidate
@@ -32,6 +37,8 @@ class Processor(
     private val musicBrainz: MusicBrainz,
     private val discogs: Discogs,
     private val spotify: SpotifyApi,
+    private val photos: PhotoStore,
+    private val reader: PhotoReader,
     /** Schedules another background run after a delay (used when Spotify asks us to wait). */
     private val scheduleResume: (delayMs: Long) -> Unit,
 ) {
@@ -148,6 +155,7 @@ class Processor(
     }
 
     private suspend fun lookup(item: Item) {
+        if (item.isPhoto) return lookupPhoto(item)
         var releases = musicBrainz.lookup(item.barcode)
         var note: String? = null
         if (releases.isEmpty()) {
@@ -165,6 +173,94 @@ class Processor(
                 it.copy(status = Status.AWAITING_CONFIRM, releases = releases, selectedRelease = 0, note = null, error = null)
             }
         }
+    }
+
+    /** Barcode lookup (MusicBrainz, then Discogs if a token is set). */
+    private suspend fun barcodeLookup(code: String): List<ReleaseInfo> {
+        val mb = musicBrainz.lookup(code)
+        if (mb.isNotEmpty()) return mb
+        val token = settings.discogsToken ?: return emptyList()
+        return discogs.lookup(code, token)
+    }
+
+    /**
+     * A photographed record: use a barcode if one is visible, otherwise read the text (on the phone)
+     * and search Discogs and MusicBrainz by catalogue number, label, artist and title.
+     */
+    private suspend fun lookupPhoto(item: Item) {
+        val read = reader.read(item.photos)
+        val clues = TextClues.extract(read.lines)
+
+        var releases = emptyList<ReleaseInfo>()
+        if (read.barcode != null) releases = barcodeLookup(read.barcode)
+        if (releases.isEmpty() && !clues.isEmpty) releases = searchByClues(clues)
+
+        store.update(item.barcode) {
+            val base = it.copy(detectedBarcode = read.barcode, readText = clues.summary())
+            if (releases.isEmpty()) {
+                base.copy(
+                    status = Status.LOOKUP_FAILED,
+                    note = "Couldn't identify this record from the photos. " + clues.summary() +
+                        if (settings.discogsToken == null) " Adding a Discogs token in Settings helps a lot with vinyl." else "",
+                )
+            } else {
+                base.copy(status = Status.AWAITING_CONFIRM, releases = releases, selectedRelease = 0, note = null, error = null)
+            }
+        }
+    }
+
+    /** Discogs first (best coverage of vintage US vinyl), then MusicBrainz; ranked against the clues. */
+    private suspend fun searchByClues(clues: Clues): List<ReleaseInfo> {
+        val found = LinkedHashMap<String, ReleaseInfo>()
+        fun addAll(list: List<ReleaseInfo>) = list.forEach { found.putIfAbsent(it.source + ":" + it.id, it) }
+        fun haveStrongMatch() = PhotoMatcher.rank(found.values.toList(), clues).firstOrNull()?.let { (it.photoScore ?: 0.0) >= 0.75 } == true
+
+        val token = settings.discogsToken
+        if (token != null) {
+            for (cat in clues.catalogNumbers.take(3)) {
+                var hits = discogs.search(mapOf("catno" to cat, "format" to "Vinyl"), token)
+                // Catalogue numbers are stored with spaces or hyphens; try the other form if needed.
+                if (hits.isEmpty() && cat.contains(' ')) hits = discogs.search(mapOf("catno" to cat.replaceFirst(' ', '-'), "format" to "Vinyl"), token)
+                addAll(hits)
+                if (haveStrongMatch()) break
+            }
+            if (!haveStrongMatch()) {
+                for (q in clues.queries().take(2)) {
+                    addAll(discogs.search(mapOf("q" to q, "format" to "Vinyl"), token))
+                    if (haveStrongMatch()) break
+                }
+            }
+        }
+        if (!haveStrongMatch()) {
+            for (cat in clues.catalogNumbers.take(2)) {
+                addAll(musicBrainz.search("catno:\"${musicBrainz.escape(cat)}\""))
+                if (haveStrongMatch()) break
+            }
+        }
+        if (!haveStrongMatch() && clues.titleLines.size >= 2) {
+            val a = musicBrainz.escape(clues.titleLines[0])
+            val b = musicBrainz.escape(clues.titleLines[1])
+            if (a.isNotBlank() && b.isNotBlank()) {
+                addAll(musicBrainz.search("(release:($a) AND artist:($b)) OR (release:($b) AND artist:($a))"))
+            }
+        }
+
+        val ranked = PhotoMatcher.rank(found.values.toList(), clues)
+        // Track count helps Spotify matching; Discogs search results don't include it, so fetch it for the top one.
+        val top = ranked.firstOrNull()
+        if (top != null && top.source == "Discogs" && top.trackCount == null && token != null) {
+            val tracks = discogs.trackCount(top.id, token)
+            return listOf(top.copy(trackCount = tracks)) + ranked.drop(1)
+        }
+        return ranked
+    }
+
+    /** Photos are only kept until the record is handled. */
+    private suspend fun dropPhotos(barcode: String) {
+        val item = store.get(barcode) ?: return
+        if (item.photos.isEmpty()) return
+        photos.delete(item.photos)
+        store.update(barcode) { it.copy(photos = emptyList()) }
     }
 
     private suspend fun ensureLibrary() {
@@ -186,17 +282,18 @@ class Processor(
             store.update(item.barcode) {
                 it.copy(status = Status.ALREADY_SAVED, note = "Library already has “${saved.name}”", error = null)
             }
+            dropPhotos(item.barcode)
             return
         }
 
         val found = LinkedHashMap<String, SpotifyCandidate>()
 
         // 1. Barcode search, confirmed against the album's own UPC.
-        for (variant in Barcodes.variants(item.barcode)) {
+        for (variant in item.upc?.let { Barcodes.variants(it) }.orEmpty()) {
             if (found.isNotEmpty()) break // the first form already found the album(s)
             for (hit in spotify.searchAlbums("upc:$variant").take(3)) {
                 val verified = Barcodes.same(spotify.albumUpc(hit.id), item.barcode)
-                found[hit.id] = Matcher.score(cd, hit.copy(upcVerified = verified))
+                found[hit.id] = Matcher.score(cd, hit.copy(upcVerified = verified), item.isVinyl)
                 if (verified) {
                     saveOrSkip(item.barcode, found.getValue(hit.id))
                     return
@@ -207,13 +304,13 @@ class Processor(
         // 2. Text searches.
         // Stop as soon as there's a near-certain match, to keep within Spotify's request quota.
         for (q in Matcher.queries(cd)) {
-            if (Matcher.decide(cd, found.values.toList()) is Matcher.Decision.Auto) break
+            if (Matcher.decide(cd, found.values.toList(), item.isVinyl) is Matcher.Decision.Auto) break
             for (hit in spotify.searchAlbums(q)) {
-                if (!found.containsKey(hit.id)) found[hit.id] = Matcher.score(cd, hit)
+                if (!found.containsKey(hit.id)) found[hit.id] = Matcher.score(cd, hit, item.isVinyl)
             }
         }
 
-        when (val d = Matcher.decide(cd, found.values.toList())) {
+        when (val d = Matcher.decide(cd, found.values.toList(), item.isVinyl)) {
             is Matcher.Decision.Auto -> saveOrSkip(item.barcode, d.candidate)
             is Matcher.Decision.Pick -> store.update(item.barcode) {
                 it.copy(status = Status.NEEDS_PICK, candidates = d.candidates, error = null)
@@ -241,6 +338,7 @@ class Processor(
                     note = "Library already has “${other?.name ?: album.name}”",
                 )
             }
+            dropPhotos(barcode)
             return
         }
         spotify.saveToLibrary(listOf(album.uri))
@@ -248,6 +346,7 @@ class Processor(
         store.update(barcode) {
             it.copy(status = Status.SAVED, chosen = album, candidates = emptyList(), note = null, error = null)
         }
+        dropPhotos(barcode)
     }
 
     private companion object {

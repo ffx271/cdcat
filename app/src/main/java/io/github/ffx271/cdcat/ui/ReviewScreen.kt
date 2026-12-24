@@ -71,8 +71,22 @@ private fun ReviewCard(
     val soft = c.onPrimaryContainer.copy(alpha = 0.85f)
     FullCard(c.primaryContainer, c.onPrimaryContainer) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Is this your CD?", style = MaterialTheme.typography.labelLarge, color = soft)
-            CoverImage(r.coverUrl, r.altCoverUrl, size = 200.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            if (item.isPhoto) {
+                Text("Your photos", style = MaterialTheme.typography.labelLarge, color = soft)
+                YourPhotos(item.photos, size = 120.dp)
+                Text("Is this your record?", style = MaterialTheme.typography.labelLarge, color = soft)
+                CoverImage(r.coverUrl, r.altCoverUrl, size = 160.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                r.photoScore?.let {
+                    Text(
+                        "Agrees with your photos: ${(it * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = soft,
+                    )
+                }
+            } else {
+                Text("Is this your CD?", style = MaterialTheme.typography.labelLarge, color = soft)
+                CoverImage(r.coverUrl, r.altCoverUrl, size = 200.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(r.artistDisplay, style = MaterialTheme.typography.titleMedium, color = soft)
                 Text(r.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
@@ -83,7 +97,7 @@ private fun ReviewCard(
                 val label = listOfNotNull(r.label, r.catalogNumber).joinToString(" \u00b7 ")
                 if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.bodyMedium, color = soft)
                 Text(
-                    "Barcode ${Barcodes.display(item.barcode)} \u00b7 via ${r.source}",
+                    (if (item.isPhoto) "From your photos" else "Barcode ${Barcodes.display(item.barcode)}") + " \u00b7 via ${r.source}",
                     style = MaterialTheme.typography.labelSmall,
                     color = soft,
                 )

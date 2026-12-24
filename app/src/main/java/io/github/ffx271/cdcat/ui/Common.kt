@@ -356,7 +356,7 @@ fun ItemTile(item: Item, modifier: Modifier = Modifier, trailing: (@Composable (
                         )
                     }
                     Text(
-                        r?.title ?: "Barcode ${Barcodes.display(item.barcode)}",
+                        r?.title ?: item.placeholderTitle,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -377,6 +377,22 @@ fun ItemTile(item: Item, modifier: Modifier = Modifier, trailing: (@Composable (
                 if (trailing != null) trailing()
             }
             if (below != null) below()
+        }
+    }
+}
+
+/** The user's own photos of a record (front, back), for comparing with candidates. */
+@Composable
+fun YourPhotos(paths: List<String>, size: Dp, modifier: Modifier = Modifier) {
+    if (paths.isEmpty()) return
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        paths.forEachIndexed { i, p ->
+            AsyncImage(
+                model = java.io.File(p),
+                contentDescription = if (i == 0) "Your photo of the front" else "Your photo of the back",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size).clip(RoundedCornerShape(8.dp)),
+            )
         }
     }
 }

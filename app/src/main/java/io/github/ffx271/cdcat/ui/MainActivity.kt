@@ -14,7 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.ffx271.cdcat.CdcatApp
 
-enum class Screen { HOME, SCAN, REVIEW, PICK, FOLLOW_UP, ALL, SETTINGS }
+enum class Screen { HOME, SCAN, PHOTO, REVIEW, PICK, FOLLOW_UP, ALL, SETTINGS }
 
 class MainActivity : ComponentActivity() {
 
@@ -45,6 +45,7 @@ fun App(app: CdcatApp) {
     when (screen) {
         Screen.HOME -> HomeScreen(app, navigate = { screen = it })
         Screen.SCAN -> ScanScreen(app, onBack = goHome)
+        Screen.PHOTO -> PhotoScreen(app, onBack = goHome)
         Screen.REVIEW -> ReviewScreen(app, actions, onBack = goHome)
         Screen.PICK -> PickScreen(app, actions, onBack = goHome)
         Screen.FOLLOW_UP -> FollowUpScreen(app, actions, onBack = goHome)

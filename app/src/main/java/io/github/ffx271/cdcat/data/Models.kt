@@ -38,6 +38,10 @@ enum class Status {
     val isFailure: Boolean get() = this == LOOKUP_FAILED || this == REJECTED || this == NOT_ON_SPOTIFY
 }
 
+/** How an item was added. */
+@Serializable
+enum class Source { BARCODE, PHOTO }
+
 /** A physical release identified from the barcode (MusicBrainz or Discogs). */
 @Serializable
 data class ReleaseInfo(
@@ -54,8 +58,14 @@ data class ReleaseInfo(
     val discCount: Int? = null,
     val coverUrl: String? = null,
     val altCoverUrl: String? = null,
+    /** Discogs master or MusicBrainz release-group: the same album across pressings. */
+    val masterId: String? = null,
+    /** How well this candidate agreed with what was read from the photos (0..1); photo items only. */
+    val photoScore: Double? = null,
 ) {
     val artistDisplay: String get() = artists.joinToString(", ").ifBlank { "Unknown artist" }
+    val isVinyl: Boolean get() = format?.contains("vinyl", ignoreCase = true) == true ||
+        format?.contains("LP", ignoreCase = false) == true
 }
 
 /** A Spotify album considered as a match for a CD. */
@@ -77,7 +87,10 @@ data class SpotifyCandidate(
 
 @Serializable
 data class Item(
-    /** Canonical 13-digit barcode; unique key. */
+    /**
+     * Unique key. For barcode items, the canonical 13-digit barcode (so re-scans are spotted);
+     * for photographed records, a generated id starting with "photo-".
+     */
     val barcode: String,
     val scannedAt: Long,
     val status: Status = Status.SCANNED,
@@ -92,7 +105,26 @@ data class Item(
     /** Last processing error; the item stays in its current status and can be retried. */
     val error: String? = null,
     val updatedAt: Long = scannedAt,
+    val source: Source = Source.BARCODE,
+    /** Photo files (front, then back) for photographed records; deleted once the record is handled. */
+    val photos: List<String> = emptyList(),
+    /** A barcode found in one of the photos, if any. */
+    val detectedBarcode: String? = null,
+    /** Short summary of what was read from the photos, shown when nothing was found. */
+    val readText: String? = null,
 ) {
+    val isPhoto: Boolean get() = source == Source.PHOTO
+
+    /** The barcode to use for lookups and Spotify UPC searches, if there is one. */
+    val upc: String? get() = if (isPhoto) detectedBarcode else barcode
+
+    /** Vinyl (or anything photographed) gets vinyl-aware Spotify matching. */
+    val isVinyl: Boolean get() = isPhoto || release?.isVinyl == true
+
+    /** How to refer to the item before it's identified. */
+    val placeholderTitle: String
+        get() = if (isPhoto) "Photographed record" else "Barcode ${io.github.ffx271.cdcat.logic.Barcodes.display(barcode)}"
+
     val release: ReleaseInfo? get() = releases.getOrNull(selectedRelease) ?: releases.firstOrNull()
     val needsFollowUp: Boolean get() = status.isFailure || error != null
 }

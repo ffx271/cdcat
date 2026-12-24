@@ -30,7 +30,22 @@ class Discogs {
         return releases.mapIndexed { i, r -> if (i == 0) r.copy(trackCount = trackCount(r.id, token)) else r }
     }
 
-    private suspend fun trackCount(id: String, token: String): Int? {
+    /**
+     * General release search, e.g. `catno` + `format=Vinyl`, or free text `q`. Returns up to [limit] releases
+     * (without track counts; see [trackCount]).
+     */
+    suspend fun search(params: Map<String, String>, token: String, limit: Int = 5): List<ReleaseInfo> {
+        val builder = "https://api.discogs.com/database/search".toHttpUrl().newBuilder()
+            .addQueryParameter("type", "release")
+            .addQueryParameter("per_page", limit.toString())
+        params.forEach { (k, v) -> builder.addQueryParameter(k, v) }
+        val body = get(builder.build().toString(), token) ?: return emptyList()
+        return parseJson(body).obj()?.arr("results")?.objects().orEmpty()
+            .distinctBy { it.str("id") }
+            .map { toRelease(it) }
+    }
+
+    suspend fun trackCount(id: String, token: String): Int? {
         val body = get("https://api.discogs.com/releases/$id", token) ?: return null
         val tracks = parseJson(body).obj()?.arr("tracklist")?.objects() ?: return null
         return tracks.count { (it.str("type_") ?: "track") == "track" }.takeIf { it > 0 }
@@ -70,6 +85,7 @@ class Discogs {
             format = formats.take(3).joinToString(", ").ifBlank { null },
             coverUrl = r.str("cover_image")?.takeIf { it.isNotBlank() && !it.endsWith("spacer.gif") },
             altCoverUrl = r.str("thumb")?.takeIf { it.isNotBlank() },
+            masterId = r.str("master_id")?.takeIf { it.isNotBlank() && it != "0" }?.let { "discogs-master:$it" },
         )
     }
 }

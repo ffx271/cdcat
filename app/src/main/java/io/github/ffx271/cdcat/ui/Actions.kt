@@ -37,6 +37,12 @@ class Actions(private val app: CdcatApp) {
         store.update(item.barcode) { it.copy(ignored = ignored) }
     }
 
+    /** Photos are only needed until a record is handled; ignoring a record counts as handled. */
+    suspend fun ignoreAndDeletePhotos(item: Item) {
+        app.photos.delete(item.photos)
+        store.update(item.barcode) { it.copy(ignored = true, photos = emptyList()) }
+    }
+
     suspend fun retry(item: Item) {
         store.update(item.barcode) {
             val status = when (it.status) {
@@ -51,6 +57,7 @@ class Actions(private val app: CdcatApp) {
     }
 
     suspend fun delete(item: Item) {
+        app.photos.delete(item.photos)
         store.delete(item.barcode)
     }
 }

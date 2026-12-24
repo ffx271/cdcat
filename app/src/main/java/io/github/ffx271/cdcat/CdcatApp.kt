@@ -2,6 +2,8 @@ package io.github.ffx271.cdcat
 
 import android.app.Application
 import io.github.ffx271.cdcat.data.ItemStore
+import io.github.ffx271.cdcat.data.PhotoStore
+import io.github.ffx271.cdcat.work.PhotoReader
 import io.github.ffx271.cdcat.data.Settings
 import io.github.ffx271.cdcat.net.Discogs
 import io.github.ffx271.cdcat.net.MusicBrainz
@@ -30,14 +32,19 @@ class CdcatApp : Application() {
         private set
     lateinit var processor: Processor
         private set
+    lateinit var photos: PhotoStore
+        private set
 
     override fun onCreate() {
         super.onCreate()
         store = ItemStore(File(filesDir, "items.json"))
+        photos = PhotoStore(filesDir)
+        // Drop photo files left behind by an interrupted capture.
+        photos.cleanUp(store.items.value.flatMap { it.photos }.toSet())
         settings = Settings(this)
         spotifyAuth = SpotifyAuth(settings, appScope)
         spotify = SpotifyApi(spotifyAuth, settings)
-        processor = Processor(store, settings, MusicBrainz(), Discogs(), spotify) { delayMs ->
+        processor = Processor(store, settings, MusicBrainz(), Discogs(), spotify, photos, PhotoReader(this)) { delayMs ->
             ProcessWorker.enqueueDelayed(this, delayMs)
         }
     }

@@ -58,14 +58,24 @@ fun HomeScreen(app: CdcatApp, navigate: (Screen) -> Unit) {
 
     Scaffold(
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { navigate(Screen.SCAN) },
-                // Material hides the button's text from screen readers, so the icon carries the label.
-                icon = { SymbolIcon(R.drawable.ic_barcode_scanner, "Scan CDs") },
-                text = { Text("Scan CDs") },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
+            // Two ways to add music: scan a barcode (CDs, newer records) or photograph the sleeve.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExtendedFloatingActionButton(
+                    onClick = { navigate(Screen.SCAN) },
+                    // Material hides the button's text from screen readers, so the icon carries the label.
+                    icon = { SymbolIcon(R.drawable.ic_barcode_scanner, "Scan barcode") },
+                    text = { Text("Barcode") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+                ExtendedFloatingActionButton(
+                    onClick = { navigate(Screen.PHOTO) },
+                    icon = { SymbolIcon(R.drawable.ic_album, "Photograph a record") },
+                    text = { Text("Photo") },
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                )
+            }
         },
         floatingActionButtonPosition = FabPosition.Center,
     ) { insets ->
@@ -80,7 +90,7 @@ fun HomeScreen(app: CdcatApp, navigate: (Screen) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Your CDs",
+                        "Your music",
                         style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
@@ -94,7 +104,7 @@ fun HomeScreen(app: CdcatApp, navigate: (Screen) -> Unit) {
                     Column(Modifier.padding(bottom = 8.dp)) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(
-                            activity ?: "$inProgress CDs waiting to be processed",
+                            activity ?: "$inProgress items waiting to be processed",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 6.dp),
@@ -143,7 +153,7 @@ fun HomeScreen(app: CdcatApp, navigate: (Screen) -> Unit) {
             }
 
             item {
-                NavTile("Confirm identified CDs", "Check each CD was recognised correctly", toReview, needsYou = true) {
+                NavTile("Confirm identified music", "Check each CD or record was recognised correctly", toReview, needsYou = true) {
                     navigate(Screen.REVIEW)
                 }
             }
@@ -159,7 +169,7 @@ fun HomeScreen(app: CdcatApp, navigate: (Screen) -> Unit) {
             }
             item {
                 NavTile(
-                    "All CDs",
+                    "All music",
                     "${count(Status.SAVED)} added \u00b7 ${count(Status.ALREADY_SAVED)} already in library",
                     items.size,
                     needsYou = false,

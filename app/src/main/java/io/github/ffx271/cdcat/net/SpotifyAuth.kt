@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import androidx.browser.customtabs.CustomTabsIntent
+import io.github.ffx271.cdcat.BuildConfig
 import io.github.ffx271.cdcat.data.SPOTIFY_SCOPES
 import io.github.ffx271.cdcat.data.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -207,7 +208,7 @@ class SpotifyAuth(private val settings: Settings, private val scope: CoroutineSc
         <title>cdcat</title></head>
         <body style="font-family:sans-serif;padding:2em;text-align:center">
         <h2>cdcat</h2><p>$message</p>
-        <p><a href="cdcat://open" style="font-size:1.2em">Return to cdcat</a></p>
+        <p><a href="${BuildConfig.RETURN_SCHEME}://open" style="font-size:1.2em">Return to cdcat</a></p>
         </body></html>
     """.trimIndent()
 

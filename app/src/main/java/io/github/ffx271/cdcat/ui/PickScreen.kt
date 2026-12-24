@@ -62,7 +62,8 @@ private fun PickCard(item: Item, index: Int, count: Int, onPick: (SpotifyCandida
     val c = MaterialTheme.colorScheme
     FullCard(c.surfaceContainerLowest, c.onSurface) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Your CD", style = MaterialTheme.typography.labelLarge, color = c.primary)
+            Text(if (item.isPhoto) "Your record" else "Your CD", style = MaterialTheme.typography.labelLarge, color = c.primary)
+            if (item.isPhoto) YourPhotos(item.photos, size = 88.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 CoverImage(r.coverUrl, r.altCoverUrl, size = 88.dp)
                 Column(Modifier.weight(1f)) {

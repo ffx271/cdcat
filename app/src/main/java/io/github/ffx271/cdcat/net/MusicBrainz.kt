@@ -38,6 +38,30 @@ class MusicBrainz {
             .take(5)
     }
 
+    /** Free-form release search (Lucene syntax), e.g. `catno:"CL 1355"`. */
+    suspend fun search(query: String, limit: Int = 5): List<ReleaseInfo> {
+        val url = "https://musicbrainz.org/ws/2/release".toHttpUrl().newBuilder()
+            .addQueryParameter("query", query)
+            .addQueryParameter("fmt", "json")
+            .addQueryParameter("limit", limit.toString())
+            .build()
+        val request = Request.Builder().url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .build()
+        val res = limiter.run { execute(request) }
+        when {
+            res.code == 503 || res.code == 429 -> throw TransientException("MusicBrainz busy (${res.code})")
+            res.code >= 500 -> throw TransientException("MusicBrainz error ${res.code}")
+            res.code == 400 -> return emptyList() // query syntax MusicBrainz didn't like; just no results
+            res.code != 200 -> throw ApiException(res.code, "MusicBrainz returned ${res.code}")
+        }
+        return parseJson(res.body).obj()?.arr("releases")?.objects().orEmpty().map { toRelease(it) }
+    }
+
+    /** Removes Lucene special characters so OCR text can go in a query safely. */
+    fun escape(text: String): String = text.replace(Regex("[+\\-!(){}\\[\\]^\"~*?:\\\\/&|]"), " ").replace(Regex("\\s+"), " ").trim()
+
     private fun toRelease(r: JsonObject): ReleaseInfo {
         val id = r.str("id").orEmpty()
         val artists = r.arr("artist-credit")?.objects()?.mapNotNull { credit ->
@@ -62,6 +86,7 @@ class MusicBrainz {
             discCount = media.size.takeIf { it > 0 },
             coverUrl = "https://coverartarchive.org/release/$id/front-250",
             altCoverUrl = releaseGroupId?.let { "https://coverartarchive.org/release-group/$it/front-250" },
+            masterId = releaseGroupId?.let { "mb-group:$it" },
         )
     }
 }
